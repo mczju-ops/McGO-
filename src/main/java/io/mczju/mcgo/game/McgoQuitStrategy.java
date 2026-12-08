@@ -22,14 +22,16 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
     @Override
     public void onPlayerQuit(PlayerExt player, PlayerQuitReason reason) {
         McGOPlugin plugin = McGOPlugin.getInstance();
-        if (plugin != null && plugin.isEnabled()) {
-            if (plugin.weaponService() != null && player.player().isOnline()) {
-                plugin.weaponService().removeMcgoItems(player.player());
-            }
-            MatchSession session = mcgoGame.session();
-            if (session != null) {
-                session.onLeave(player);
-            }
+        if (plugin == null || !plugin.isEnabled()) {
+            // 关服时 McGO 已 disabled，默认策略可能再注册任务；这里直接跳过。
+            return;
+        }
+        if (plugin.weaponService() != null && player.player().isOnline()) {
+            plugin.weaponService().removeMcgoItems(player.player());
+        }
+        MatchSession session = mcgoGame.session();
+        if (session != null) {
+            session.onLeave(player);
         }
         super.onPlayerQuit(player, reason);
     }

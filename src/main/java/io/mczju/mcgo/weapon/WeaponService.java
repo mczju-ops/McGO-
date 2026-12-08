@@ -57,7 +57,6 @@ public final class WeaponService implements Listener {
     private final Set<UUID> scoped = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
-    private final Map<UUID, Long> autoStartedAt = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -201,16 +200,15 @@ public final class WeaponService implements Listener {
 
     private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
-        if (autoTasks.containsKey(uuid)) {
+        if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
             return;
         }
         if (items.ammo(stack) <= 0) {
             playEmpty(player);
             return;
         }
+        // 第一发立即出膛；点按松开后不会再有后续。
         tryFire(player, stack, spec);
-        long startedAt = System.currentTimeMillis();
-        autoStartedAt.put(uuid, startedAt);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline() || player.isDead()) {
                 stopAuto(uuid);
@@ -221,8 +219,8 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            // 松开右键会触发 PlayerStopUsingItemEvent；这里用 hasActiveItem 兜底。
-            if (System.currentTimeMillis() - startedAt > 300 && !player.isHandRaised()) {
+            // 只有仍然按住才连发；点按在 4t 后已经松手，直接停。
+            if (!player.isHandRaised()) {
                 stopAuto(uuid);
                 return;
             }
@@ -241,7 +239,7 @@ public final class WeaponService implements Listener {
                 lastShotAt.put(uuid, now);
                 fireOnce(player, current, spec);
             }
-        }, 1L, 1L);
+        }, 4L, 1L);
         autoTasks.put(uuid, task);
     }
 
@@ -250,11 +248,13 @@ public final class WeaponService implements Listener {
         if (task != null) {
             task.cancel();
         }
-        autoStartedAt.remove(uuid);
     }
 
     private void tryFire(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
+        if (reloadTasks.containsKey(uuid)) {
+            return;
+        }
         if (bursting.contains(uuid)) {
             return;
         }
@@ -312,6 +312,7 @@ public final class WeaponService implements Listener {
 
     private void reload(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
+        stopAuto(uuid);
         if (reloadTasks.containsKey(uuid)) {
             return;
         }
@@ -320,11 +321,13 @@ public final class WeaponService implements Listener {
             player.sendActionBar(Component.text("弹药已满", NamedTextColor.GRAY));
             return;
         }
+        boolean shellByShell = "SHELL".equalsIgnoreCase(spec.reloadMode());
+        int targetAmmo = shellByShell ? Math.min(spec.magazine(), ammo + 1) : spec.magazine();
         if (!plugin.isEnabled()) {
             return;
         }
         player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.6f, 1.0f);
-        player.sendActionBar(Component.text("换弹中…", NamedTextColor.YELLOW));
+        player.sendActionBar(Component.text(shellByShell ? "装填一发…" : "换弹中…", NamedTextColor.YELLOW));
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             reloadTasks.remove(uuid);
             if (!player.isOnline()) {
@@ -334,10 +337,10 @@ public final class WeaponService implements Listener {
             if (!items.isWeapon(current) || !spec.id().equals(items.weaponId(current))) {
                 return;
             }
-            items.setAmmo(current, spec.magazine());
-            items.updateLore(current, spec, spec.magazine(), scoped.contains(uuid));
+            items.setAmmo(current, targetAmmo);
+            items.updateLore(current, spec, targetAmmo, scoped.contains(uuid));
             player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.0f);
-            player.sendActionBar(Component.text("弹药  " + spec.magazine() + " / " + spec.magazine(),
+            player.sendActionBar(Component.text("弹药  " + targetAmmo + " / " + spec.magazine(),
                     NamedTextColor.WHITE));
         }, spec.reloadTicks());
         reloadTasks.put(uuid, task);
