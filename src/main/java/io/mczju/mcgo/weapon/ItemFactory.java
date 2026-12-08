@@ -128,7 +128,7 @@ public final class ItemFactory {
         if (pistol == null) {
             return;
         }
-        player.getInventory().setItem(0, createWeapon(pistol, pistol.magazine(), false));
+        player.getInventory().setItem(1, createWeapon(pistol, pistol.magazine(), false));
         player.getInventory().setItem(2, createKnife());
     }
 

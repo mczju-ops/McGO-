@@ -19,6 +19,7 @@ import io.mczju.mcgo.weapon.ItemFactory;
 import io.mczju.mcgo.weapon.WeaponCatalog;
 import io.mczju.mcgo.weapon.WeaponService;
 import io.mczju.mcgo.weapon.WeaponSpec;
+import io.mczju.mcgo.ui.BuyMenu;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
 import io.mczju.mcgo.ui.RoomSettingsMenu;
@@ -182,6 +183,19 @@ public final class McGOPlugin extends JavaPlugin {
                                     RoomSettingsMenu.open(player, game);
                                 } else {
                                     player.sendMessage(Component.text("只有房主能改设置。"));
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("buy").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                McGOGame game = gameOf(player);
+                                if (game == null) {
+                                    player.sendMessage(Component.text("你还没有加入房间。"));
+                                } else {
+                                    BuyMenu.open(player, game, "PISTOL");
                                 }
                                 return Command.SINGLE_SUCCESS;
                             }))

@@ -15,13 +15,15 @@ public final class McGoMenuHolder implements InventoryHolder {
     public enum Type {
         ROOM_LIST,
         TEAM,
-        SETTINGS
+        SETTINGS,
+        BUY
     }
 
     private final Type type;
     private final McGOGame game;
     private final McGORoom room;
     private final Map<Integer, String> roomSlots = new HashMap<>();
+    private final Map<Integer, String> offers = new HashMap<>();
 
     private Inventory inventory;
     private UUID selectedPlayer;
@@ -46,6 +48,10 @@ public final class McGoMenuHolder implements InventoryHolder {
 
     public Map<Integer, String> roomSlots() {
         return roomSlots;
+    }
+
+    public Map<Integer, String> offers() {
+        return offers;
     }
 
     public UUID selectedPlayer() {

@@ -42,6 +42,7 @@ public final class MatchSession {
     private final Set<UUID> ready = new HashSet<>();
     private final Map<UUID, Integer> kills = new HashMap<>();
     private final Map<UUID, Integer> deaths = new HashMap<>();
+    private final Map<UUID, Integer> money = new HashMap<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Random random = new Random();
 
@@ -61,6 +62,8 @@ public final class MatchSession {
     private boolean halfSwapped;
     private TeamColor attackTeam = TeamColor.RED;
     private boolean bombPlanted;
+    private int redRewardRound = 1;
+    private int blueRewardRound = 1;
 
     public MatchSession(McGOGame game, McGORoom room) {
         this.game = game;
@@ -117,6 +120,68 @@ public final class MatchSession {
 
     public int teamKills(TeamColor team) {
         return teamKills.getOrDefault(team, 0);
+    }
+
+    public int moneyOf(UUID uuid) {
+        return money.getOrDefault(uuid, 0);
+    }
+
+    public boolean spend(UUID uuid, int amount) {
+        int current = moneyOf(uuid);
+        if (amount <= 0 || current < amount) {
+            return false;
+        }
+        money.put(uuid, current - amount);
+        return true;
+    }
+
+    public void awardPlant(UUID uuid) {
+        awardObjective(uuid);
+    }
+
+    public void awardDefuse(UUID uuid) {
+        awardObjective(uuid);
+    }
+
+    private void awardObjective(UUID uuid) {
+        TeamColor team = teams.get(uuid);
+        int reward = team == null ? 1 : rewardRound(team);
+        addMoney(uuid, Math.min(1500, 300 + 300 * reward));
+    }
+
+    public void addMoney(UUID uuid, int amount) {
+        if (amount <= 0) {
+            return;
+        }
+        money.put(uuid, Math.min(12000, moneyOf(uuid) + amount));
+    }
+
+    private int rewardRound(TeamColor team) {
+        return team == TeamColor.RED ? redRewardRound : blueRewardRound;
+    }
+
+    private void awardRoundEconomy(TeamColor winner) {
+        for (PlayerExt player : players()) {
+            TeamColor team = teams.get(player.getUniqueId());
+            if (team == null) {
+                continue;
+            }
+            int reward = rewardRound(team);
+            int amount = team == winner
+                    ? Math.min(3000, 1000 + 500 * reward)
+                    : Math.min(1500, 500 + 250 * reward);
+            addMoney(player.getUniqueId(), amount);
+        }
+        redRewardRound++;
+        blueRewardRound++;
+    }
+
+    private void resetHalfEconomy() {
+        for (PlayerExt player : players()) {
+            money.put(player.getUniqueId(), 1000);
+        }
+        redRewardRound = 1;
+        blueRewardRound = 1;
     }
 
     public UUID owner() {
@@ -248,6 +313,11 @@ public final class MatchSession {
         blueWins = 0;
         halfSwapped = false;
         attackTeam = TeamColor.RED;
+        for (PlayerExt player : players()) {
+            money.put(player.getUniqueId(), 1000);
+        }
+        redRewardRound = 1;
+        blueRewardRound = 1;
         beginPrep();
     }
 
@@ -283,6 +353,10 @@ public final class MatchSession {
         }
         phase = MatchPhase.LIVE;
         for (PlayerExt player : players()) {
+            if (player.player().getOpenInventory().getTopInventory().getHolder() instanceof io.mczju.mcgo.ui.McGoMenuHolder menu
+                    && menu.type() == io.mczju.mcgo.ui.McGoMenuHolder.Type.BUY) {
+                player.player().closeInventory();
+            }
             player.player().showTitle(Title.title(
                     Component.text("开始", NamedTextColor.GREEN, TextDecoration.BOLD),
                     Component.empty(),
@@ -340,6 +414,7 @@ public final class MatchSession {
         } else {
             blueWins++;
         }
+        awardRoundEconomy(winner);
         for (PlayerExt player : players()) {
             player.player().showTitle(Title.title(
                     Component.text(winner.displayName() + " 获胜", winner.color(), TextDecoration.BOLD),
@@ -359,6 +434,7 @@ public final class MatchSession {
             if (!halfSwapped && roundNumber == winRounds() - 1) {
                 halfSwapped = true;
                 attackTeam = attackTeam.opposite();
+                resetHalfEconomy();
             }
             roundNumber++;
             beginPrep();
@@ -426,6 +502,9 @@ public final class MatchSession {
         }
         if (!isFfa() && phase == MatchPhase.LIVE) {
             assignTeam(player.getUniqueId());
+        }
+        if (isDefuse()) {
+            money.putIfAbsent(player.getUniqueId(), 1000);
         }
         ensureSidebar();
         Sidebar personal = sidebars.get(player.getUniqueId());
@@ -620,6 +699,11 @@ public final class MatchSession {
         }
         if (killer != null && !killer.equals(victim)) {
             kills.merge(killer, 1, Integer::sum);
+            if (isDefuse()) {
+                TeamColor killerTeam = teams.get(killer);
+                int reward = killerTeam == null ? 1 : rewardRound(killerTeam);
+                addMoney(killer, Math.min(300, 100 + 50 * reward));
+            }
             TeamColor team = teams.get(killer);
             if (team != null) {
                 teamKills.merge(team, 1, Integer::sum);
@@ -715,6 +799,7 @@ public final class MatchSession {
                             NamedTextColor.GRAY));
                     lines.add(Component.text("红 " + redWins + " 胜  ·  蓝 " + blueWins + " 胜",
                             NamedTextColor.GRAY));
+                    lines.add(Component.text("金币 " + moneyOf(uuid), NamedTextColor.GOLD));
                 } else {
                     lines.add(Component.text("红 " + teamKills(TeamColor.RED)
                             + "  ·  蓝 " + teamKills(TeamColor.BLUE), NamedTextColor.GRAY));

@@ -147,6 +147,7 @@ public final class BombService implements Listener {
             });
             bombEntity = tnt.getUniqueId();
             session.setBombPlanted(true);
+            session.awardPlant(player.getUniqueId());
             for (var p : session.players()) {
                 p.player().sendMessage(Component.text("炸弹已安放！", NamedTextColor.RED));
             }
@@ -176,6 +177,7 @@ public final class BombService implements Listener {
             tnt.remove();
             bombEntity = null;
             session.setBombPlanted(false);
+            session.awardDefuse(player.getUniqueId());
             session.endRound(session.attackTeam().opposite());
         }, 120L);
     }
