@@ -829,6 +829,11 @@ public final class MatchSession {
                 lines.add(Component.text("击杀 " + killsOf(uuid) + "   死亡 " + deathsOf(uuid),
                         NamedTextColor.WHITE));
                 if (isDefuse()) {
+                    TeamColor mine = teams.get(uuid);
+                    String role = mine == null ? "未分队"
+                            : (mine == attackTeam ? "进攻" : "防守");
+                    lines.add(Component.text("你是 " + (mine == null ? "未分队" : mine.displayName())
+                            + " · " + role, mine == null ? NamedTextColor.GRAY : mine.color()));
                     lines.add(Component.text("回合 " + roundNumber + " / " + totalRounds(),
                             NamedTextColor.GRAY));
                     lines.add(Component.text("红 " + redWins + " 胜  ·  蓝 " + blueWins + " 胜",
