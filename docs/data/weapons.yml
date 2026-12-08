@@ -333,7 +333,7 @@ weapons:
     suppressed: false
     range-preset: FAR
     hit-shape: RAY
-    scope: FAKE
+    scope: SPYGLASS
 
   fortune:
     name: "Fortune"

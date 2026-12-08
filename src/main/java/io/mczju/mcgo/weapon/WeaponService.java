@@ -104,6 +104,7 @@ public final class WeaponService implements Listener {
         // A-Wither 用真望远镜：允许右键使用（客户端才有变焦），松手时开火。
         if (spec.isSpyglassScope()) {
             scoped.add(player.getUniqueId());
+            player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.7f, 1.0f);
             player.sendActionBar(Component.text("开镜  ·  松手开火", NamedTextColor.AQUA));
             return;
         }
@@ -125,13 +126,16 @@ public final class WeaponService implements Listener {
         }
         WeaponSpec spec = spec(stack);
         if (spec != null && spec.isSpyglassScope()) {
+            player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
             tryFire(player, stack, spec);
         }
     }
 
     @EventHandler
     public void onSwap(PlayerSwapHandItemsEvent event) {
-        ItemStack stack = event.getMainHandItem();
+        // 事件触发时，event.getMainHandItem() 已经是“交换后”的物品；
+        // 必须读玩家当前主手，否则第一次 F 只会把枪换到副手。
+        ItemStack stack = event.getPlayer().getInventory().getItemInMainHand();
         if (!items.isWeapon(stack)) {
             return;
         }
@@ -286,7 +290,7 @@ public final class WeaponService implements Listener {
             return;
         }
 
-        player.getWorld().playSound(eye, fireSound(spec), 0.7f, 1.2f);
+        playFireSound(eye, spec);
         RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
                 eye, direction, range, FluidCollisionMode.NEVER, true);
         RayTraceResult entityHit = player.getWorld().rayTraceEntities(
@@ -306,7 +310,8 @@ public final class WeaponService implements Listener {
                 double damage = CombatMath.damage(spec.damage(),
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
                 damageService.apply(living, damage);
-                hitParticles(living, headshot);
+                hitParticles(living, headshot, false);
+                hitSound(living, headshot);
                 tracer(eye, direction, distance);
                 return;
             }
@@ -321,7 +326,8 @@ public final class WeaponService implements Listener {
     }
 
     private void shootCone(Player player, Location eye, Vector direction, WeaponSpec spec, double range) {
-        player.getWorld().playSound(eye, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.5f);
+        playFireSound(eye, spec);
+        tracerCone(player, eye, direction, spec, range);
         int hitCount = 0;
         for (Entity entity : player.getWorld().getNearbyEntities(eye, range, range, range,
                 e -> e instanceof LivingEntity && !e.equals(player) && !e.isDead())) {
@@ -341,12 +347,12 @@ public final class WeaponService implements Listener {
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
             damageService.apply(living, damage);
-            hitParticles(living, false);
+            hitParticles(living, false, true);
+            if (hitCount == 0) {
+                hitSound(living, false);
+            }
             tracer(eye, toTarget, distance);
             hitCount++;
-        }
-        if (hitCount == 0) {
-            tracer(eye, direction, range * 0.75);
         }
     }
 
@@ -385,26 +391,54 @@ public final class WeaponService implements Listener {
         }
     }
 
-    private void hitParticles(LivingEntity entity, boolean headshot) {
+    private void hitParticles(LivingEntity entity, boolean headshot, boolean shotgun) {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
-        entity.getWorld().spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2,
-                Material.IRON_BLOCK.createBlockData());
+        if (shotgun) {
+            entity.getWorld().spawnParticle(Particle.DRAGON_BREATH, location, 12, 0.3, 0.3, 0.3, 0);
+        } else {
+            entity.getWorld().spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2,
+                    Material.IRON_BLOCK.createBlockData());
+        }
         if (headshot) {
             entity.getWorld().spawnParticle(Particle.RAID_OMEN,
                     entity.getEyeLocation(), 12, 0.2, 0.2, 0.2, 0);
         }
     }
 
-    private Sound fireSound(WeaponSpec spec) {
-        if (spec.suppressed()) {
-            return Sound.ENTITY_BREEZE_SHOOT;
-        }
-        return switch (spec.category().toUpperCase()) {
-            case "SNIPER" -> Sound.ENTITY_WARDEN_SONIC_BOOM;
-            case "SHOTGUN" -> Sound.ENTITY_GENERIC_EXPLODE;
-            case "LMG" -> Sound.ENTITY_RAVAGER_ROAR;
-            default -> Sound.ENTITY_BLAZE_HURT;
+    /** 按设计文档 05 §6.1：手枪/冲锋枪烈焰人，霰弹末影龙，步枪/机枪/狙爆炸。 */
+    private void playFireSound(Location location, WeaponSpec spec) {
+        Sound sound = switch (spec.category().toUpperCase()) {
+            case "PISTOL", "SMG" -> Sound.ENTITY_BLAZE_HURT;
+            case "SHOTGUN" -> Sound.ENTITY_ENDER_DRAGON_HURT;
+            default -> Sound.ENTITY_GENERIC_EXPLODE;
         };
+        float volume = spec.suppressed() ? 0.5f : 1.0f;
+        location.getWorld().playSound(location, sound, volume, 1.0f);
+    }
+
+    /** 命中：非爆头 breeze.jump；爆头再叠加 arrow.hit_player。 */
+    private void hitSound(LivingEntity victim, boolean headshot) {
+        Location location = victim.getLocation();
+        location.getWorld().playSound(location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+        if (headshot) {
+            location.getWorld().playSound(location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
+        }
+    }
+
+    /** 把 60° 锥体铺满龙息粒子（不是只画一条中心线）。 */
+    private void tracerCone(Player player, Location eye, Vector direction, WeaponSpec spec, double range) {
+        java.util.Random random = new java.util.Random();
+        float baseYaw = player.getLocation().getYaw();
+        float basePitch = player.getLocation().getPitch();
+        double half = spec.coneAngle() / 2.0;
+        for (int i = 0; i < 90; i++) {
+            float yaw = baseYaw + (float) ((random.nextDouble() * 2 - 1) * half);
+            float pitch = basePitch + (float) ((random.nextDouble() * 2 - 1) * (half * 0.6));
+            Vector directionAt = new Location(player.getWorld(), 0, 0, 0, yaw, pitch).getDirection();
+            double distance = 0.6 + random.nextDouble() * Math.max(0.1, range - 0.6);
+            Location point = eye.clone().add(directionAt.multiply(distance));
+            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, point, 1, 0, 0, 0, 0);
+        }
     }
 
     private void recoil(Player player, WeaponSpec spec) {

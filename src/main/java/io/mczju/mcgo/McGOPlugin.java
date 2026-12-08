@@ -184,6 +184,14 @@ public final class McGOPlugin extends JavaPlugin {
                             .requires(source -> source.getSender().hasPermission("mcgo.admin"))
                             .then(Commands.literal("give")
                                     .then(Commands.argument("weapon", StringArgumentType.word())
+                                            .suggests((context, builder) -> {
+                                                if (weaponCatalog != null) {
+                                                    for (WeaponSpec spec : weaponCatalog.weapons()) {
+                                                        builder.suggest(spec.id());
+                                                    }
+                                                }
+                                                return builder.buildFuture();
+                                            })
                                             .executes(context -> {
                                                 Player player = player(context.getSource().getSender());
                                                 if (player == null) {
