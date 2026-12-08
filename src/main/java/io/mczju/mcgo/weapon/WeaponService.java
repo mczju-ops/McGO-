@@ -26,6 +26,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
@@ -55,6 +56,8 @@ public final class WeaponService implements Listener {
     private final Map<UUID, BukkitTask> reloadTasks = new HashMap<>();
     private final Set<UUID> scoped = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
+    private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
+    private final Map<UUID, Long> autoStartedAt = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -100,6 +103,7 @@ public final class WeaponService implements Listener {
         if (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            stopAuto(player.getUniqueId());
             if (spec.isFakeScope()) {
                 toggleScope(player, stack, spec);
             }
@@ -118,13 +122,20 @@ public final class WeaponService implements Listener {
         }
 
         event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
-        tryFire(player, stack, spec);
+        if (spec.isAuto()) {
+            // AUTO 需要保留 using 状态来判断“按住/松开”，靠 PlayerStopUsingItemEvent 收尾。
+            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+            startAuto(player, stack, spec);
+        } else {
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            tryFire(player, stack, spec);
+        }
     }
 
     @EventHandler
     public void onStopUsing(PlayerStopUsingItemEvent event) {
         Player player = event.getPlayer();
+        stopAuto(player.getUniqueId());
         if (!scoped.remove(player.getUniqueId())) {
             return;
         }
@@ -151,6 +162,7 @@ public final class WeaponService implements Listener {
             return;
         }
         event.setCancelled(true);
+        stopAuto(event.getPlayer().getUniqueId());
         WeaponSpec spec = spec(stack);
         if (spec != null) {
             reload(event.getPlayer(), stack, spec);
@@ -159,6 +171,7 @@ public final class WeaponService implements Listener {
 
     @EventHandler
     public void onHeld(PlayerItemHeldEvent event) {
+        stopAuto(event.getPlayer().getUniqueId());
         stopReload(event.getPlayer());
         bursting.remove(event.getPlayer().getUniqueId());
         if (scoped.remove(event.getPlayer().getUniqueId())) {
@@ -167,7 +180,17 @@ public final class WeaponService implements Listener {
     }
 
     @EventHandler
+    public void onShootBow(EntityShootBowEvent event) {
+        if (event.getEntity() instanceof Player player && items.isWeapon(event.getBow())) {
+            // AUTO 的 using 状态只用于判断按住，不能真的把弩箭射出去。
+            stopAuto(player.getUniqueId());
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        stopAuto(event.getPlayer().getUniqueId());
         removeMcgoItems(event.getPlayer());
         cleanup(event.getPlayer());
     }
@@ -175,6 +198,60 @@ public final class WeaponService implements Listener {
     // ------------------------------------------------------------------
     // 开火/换弹
     // ------------------------------------------------------------------
+
+    private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
+        UUID uuid = player.getUniqueId();
+        if (autoTasks.containsKey(uuid)) {
+            return;
+        }
+        if (items.ammo(stack) <= 0) {
+            playEmpty(player);
+            return;
+        }
+        tryFire(player, stack, spec);
+        long startedAt = System.currentTimeMillis();
+        autoStartedAt.put(uuid, startedAt);
+        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!player.isOnline() || player.isDead()) {
+                stopAuto(uuid);
+                return;
+            }
+            ItemStack current = player.getInventory().getItemInMainHand();
+            if (!items.isWeapon(current) || !spec.id().equals(items.weaponId(current))) {
+                stopAuto(uuid);
+                return;
+            }
+            // 松开右键会触发 PlayerStopUsingItemEvent；这里用 hasActiveItem 兜底。
+            if (System.currentTimeMillis() - startedAt > 300 && !player.isHandRaised()) {
+                stopAuto(uuid);
+                return;
+            }
+            if (player.hasActiveItem()) {
+                player.setActiveItemRemainingTime(72000);
+            }
+            if (items.ammo(current) <= 0) {
+                playEmpty(player);
+                stopAuto(uuid);
+                return;
+            }
+            long now = System.currentTimeMillis();
+            long interval = Math.max(1, spec.fireInterval()) * 50L;
+            Long last = lastShotAt.get(uuid);
+            if (last == null || now - last >= interval) {
+                lastShotAt.put(uuid, now);
+                fireOnce(player, current, spec);
+            }
+        }, 1L, 1L);
+        autoTasks.put(uuid, task);
+    }
+
+    private void stopAuto(UUID uuid) {
+        BukkitTask task = autoTasks.remove(uuid);
+        if (task != null) {
+            task.cancel();
+        }
+        autoStartedAt.remove(uuid);
+    }
 
     private void tryFire(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
@@ -289,6 +366,7 @@ public final class WeaponService implements Listener {
     }
 
     private void cleanup(Player player) {
+        stopAuto(player.getUniqueId());
         stopReload(player);
         bursting.remove(player.getUniqueId());
         scoped.remove(player.getUniqueId());
