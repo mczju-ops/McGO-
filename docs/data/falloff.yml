@@ -1,0 +1,38 @@
+# 伤害衰减预设（默认值 = 草案原文）
+# 与 docs/design/05-武器数据表.md §2 同步；改这里必须同步文档与体检表。
+#
+# 语义：距离（格）<= up-to 时，伤害 = 基础伤害 × multiplier。
+# 区间按"阶梯"处理（草案原文是阶梯，不做线性插值）。
+# 所有数值都可按地图大小在服务器配置里覆盖（见 config.yml 的 weapon.falloff），
+# 但**默认值必须等于本文件**。
+
+meta:
+  data-version: 1
+  max-range: 64          # 射线最大检测距离；草案未规定，待裁定 Q06
+
+presets:
+
+  # 近：8 格内 100%，16 格内 70%，24 格外 40%
+  near:
+    - { up-to: 8,   multiplier: 1.00 }
+    - { up-to: 16,  multiplier: 0.70 }
+    - { up-to: 24,  multiplier: 0.70 }   # 16~24 格：草案只写了"16 格内 70%"与"24 格外 40%"，此段暂按 70%
+    - { up-to: 64,  multiplier: 0.40 }
+
+  # 中：16 格内 100%，32 格内 70%，32 格外 40%
+  mid:
+    - { up-to: 16,  multiplier: 1.00 }
+    - { up-to: 32,  multiplier: 0.70 }
+    - { up-to: 64,  multiplier: 0.40 }
+
+  # 远：20 格内 100%，32 格内 90%，48 格内 70%
+  far:
+    - { up-to: 20,  multiplier: 1.00 }
+    - { up-to: 32,  multiplier: 0.90 }
+    - { up-to: 48,  multiplier: 0.70 }
+    - { up-to: 64,  multiplier: 0.70 }   # 48 格以上：草案未写，暂按 70%，待裁定 Q07
+
+  # 霰弹：照搬工匠弩的龙息弹药——8 格内满伤，8 格外不造成伤害
+  shotgun:
+    - { up-to: 8,   multiplier: 1.00 }
+    - { up-to: 64,  multiplier: 0.00 }

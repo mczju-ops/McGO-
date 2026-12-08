@@ -1578,7 +1578,7 @@ name: McGO
 main: io.mczju.mcgo.McGOPlugin
 version: '${project.version}'
 api-version: '26.2'
-description: 枪火行动 — MGC 框架下的 CS 风格 PvP
+description: McGO！！！！！！！ — MGC 框架下的 CS 风格 PvP
 author: MCZJU
 depend:
   - MCZJUGameCore
@@ -1670,7 +1670,7 @@ public final class McGOGame extends AbstractGame {
     public GameMeta getGameMeta() {
         McGOConfig c = McGOPlugin.getInstance().config();
         return GameMeta.builder()
-                .displayName("<gold>枪火行动")
+                .displayName("<gold>McGO！！！！！！！")
                 .icon(Material.CROSSBOW)
                 .author("MCZJU")
                 .description(c.metaDescription())
@@ -1736,7 +1736,7 @@ public final class McGOGame extends AbstractGame {
         for (PlayerExt p : getPlayers()) teams.assign(p, McGOTeams.pickBalanced(teams));
 
         // 2) 侧边栏（只建一块，只 attach 本局玩家）
-        sidebar = new Sidebar("mcgo_sidebar", "<gold><b>枪火行动");
+        sidebar = new Sidebar("mcgo_sidebar", "<gold><b>McGO！！！！！！！");
         for (PlayerExt p : getPlayers()) sidebar.attach(p.player());
 
         // 3) 唯一游戏循环（每 tick）

@@ -1,8 +1,9 @@
-# McGO 回合与规则参数（与 docs/design/02、07 同步）
+# McGO 回合与规则参数（与 docs/design/02、07、05 同步）
 # 时间单位：秒（加载时换算为 tick，1s = 20t）；经济单位：局内金币。
+# ★ 经济数值严格按草案；"待裁定"的建议项不要默认开启。
 
 meta:
-  data-version: 1
+  data-version: 2
 
 modes:
   ffa:
@@ -12,9 +13,8 @@ modes:
     time-limit-seconds: 600
     respawn-seconds: 3
     spawn-protection-ticks: 30
-    streak-protection-after-deaths: 3
+    respawn-armor-amplifier: 2      # 吸收 III = +12（用户 2026-12-08 追加）
     allow-grenades: false
-    allow-armor: false
     loadout-free: true
   tdm:
     display-name: "团队死斗"
@@ -23,10 +23,10 @@ modes:
     time-limit-seconds: 600
     respawn-seconds: 3
     spawn-protection-ticks: 30
-    kill-limit: 0            # 0 = 关闭
+    respawn-armor-amplifier: 2      # 同个人死斗
+    kill-limit: 0                   # 0 = 关闭
     auto-balance: true
     allow-grenades: true
-    allow-armor: false
     loadout-free: true
   defuse:
     display-name: "爆破"
@@ -44,7 +44,7 @@ modes:
     plant-ticks: 60
     defuse-ticks: 120
     bomb-fuse-ticks: 800
-    bomb-return-seconds: 10       # 掉落炸弹回到进攻方的时间
+    bomb-return-seconds: 10
     bomb-damage-radius: 12
     bomb-damage-center: 40
     bomb-damage-edge: 5
@@ -52,41 +52,28 @@ modes:
     allow-armor: true
     loadout-free: false
 
+# 经济：草案原值，不做封顶/连败补偿/下包奖励。
+# 这些建议见 docs/design/07 §1.6 与 docs/待裁定问题.md Q13~Q16，裁定前不要启用。
 economy:
   start-coins: 1000
-  max-coins: 12000
-  reset-at-half: true
   kill:
     base: 100
     per-round: 50
-    cap: 400
   win:
     base: 1000
-    per-round: 250
-    cap: 3000
+    per-round: 500
   loss:
     base: 500
-    per-round: 150
-    cap: 1500
-  loss-streak:
-    per: 250
-    cap: 1000
-  plant-bonus: 300
-  defuse-bonus: 300
-  refund-in-prep-only: true
+    per-round: 250
+  cap-enabled: false          # 待裁定 Q13
+  half-reset: false           # 待裁定 Q14
 
 go-coin:
   start: 5000
   per-match: 500
   win-bonus: 500
-  daily-first-win: 500
-  max: 999999
-  min-match-share: 0.5        # 参与度低于 50% 不结算
-  afk-seconds: 180
-  same-victim-decay:
-    after: 3                  # 击杀同一人 3 次后开始递减
-    multiplier: 0.5
-    stop-after: 6
+  daily-first-win: 0          # 草案未写；待裁定 Q18
+  max: 999999                 # 仅显示/存储保护
 
 chat:
   global-prefix: "!"
@@ -94,11 +81,14 @@ chat:
   spectator-sees-team-chat: false
 
 weapons:
-  max-projectiles-per-player: 24
-  projectile-lifetime-ticks: 40
-  projectile-max-distance: 64
+  hitscan: true
+  max-range: 64               # 草案未规定，待裁定 Q06
+  falloff-file: "falloff.yml"
   trail-visible-to-others: false
   hit-particles: true
+  armor:
+    absorption-1: 8           # 防弹衣 I = 吸收 II
+    absorption-2: 12          # 防弹衣 II = 吸收 III
 
 safety:
   boundary-cleanup-enabled: true

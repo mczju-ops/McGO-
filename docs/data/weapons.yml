@@ -1,15 +1,19 @@
 # McGO 武器数值（唯一数据源）
-# 与 docs/design/05-武器数据表.md 逐字段一致；改这里必须同时改文档。
-# 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）；
-#       射速 = 1200 / fire-interval；move-speed = 移速倍率；spread = 度。
-# 约定：子弹不击退（knockback: 0），霰弹枪例外。
+# 与 docs/design/05-武器数据表.md 逐字段一致。
+#
+# ★ 本文件当前严格按《策划草案》填写；草案未标注的字段以注释标明"暂定"，并登记在 docs/待裁定问题.md。
+# ★ 子弹为"水晶弹药"式即时命中（hitscan），不生成任何实体，因此没有弹速/下坠字段。
+# ★ 伤害 = 每发总伤害（霰弹枪也是总伤害，不是单弹丸）。
+# 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）。
 
 meta:
-  data-version: 1
+  data-version: 2
   player-max-health: 20.0
   default-pistol: block19
   knife-damage: 10.0
   reload-ammo: infinite
+  hitscan: true
+  max-range: 64            # 草案未规定，待裁定 Q06
 
 weapons:
 
@@ -18,600 +22,383 @@ weapons:
     name: "Block-19"
     category: PISTOL
     price: 0
-    damage: 4.0
-    pellets: 1
+    damage: 4
     headshot: 2.0
     magazine: 16
     reload: 12
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 0
     fire-interval: 10
     fire-mode: SEMI
     suppressed: false
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.35
-    spread-moving: 1.20
-    spread-per-shot: 0.20
-    spread-cap: 2.0
-    recoil: 0.2
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   agent_db5:
     name: "Agent-db5"
     category: PISTOL
     price: 500
-    damage: 5.0
-    pellets: 1
+    damage: 10
     headshot: 2.0
     magazine: 12
     reload: 8
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 4
     fire-interval: 10
     fire-mode: SEMI
     suppressed: true
     range-preset: MID
-    bullet-speed: 2.5
-    spread: 0.30
-    spread-moving: 1.00
-    spread-per-shot: 0.18
-    spread-cap: 2.0
-    recoil: 0.2
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   hoglin:
     name: "Hoglin"
     category: PISTOL
     price: 400
-    damage: 4.0
-    pellets: 4
-    headshot: 1.0
+    damage: 20
+    headshot: 1.0          # 草案标"-"，即无爆头加成
     magazine: 2
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 0
     fire-interval: 10
     fire-mode: SEMI
     suppressed: false
     range-preset: SHOTGUN
-    bullet-speed: 2.0
-    spread: 3.5
-    spread-moving: 5.5
-    spread-per-shot: 0.0
-    spread-cap: 6.0
-    recoil: 0.8
-    knockback: 0.35
-    sound-shoot: "minecraft:entity.ender_dragon.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   piggod:
     name: "Piggod"
     category: PISTOL
     price: 600
-    damage: 2.0
-    pellets: 1
+    damage: 2
     headshot: 1.5
     magazine: 12
     reload: 12
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 10
-    fire-interval: 2
+    fire-interval: 2       # 射速 600
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.90
-    spread-moving: 2.20
-    spread-per-shot: 0.25
-    spread-cap: 3.5
-    recoil: 0.25
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   phantom:
     name: "Phantom"
     category: PISTOL
     price: 800
-    damage: 10.0
-    pellets: 1
-    headshot: 2.0
+    damage: 20
+    headshot: 1.5
     magazine: 6
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.90
+    move-speed: 0.9
     switch-ticks: 10
     fire-interval: 16
     fire-mode: SEMI
     suppressed: false
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.25
-    spread-moving: 1.50
-    spread-per-shot: 0.80
-    spread-cap: 3.0
-    recoil: 0.5
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   # ---------------- 冲锋枪（音效：烈焰人受伤） ----------------
   vindicator:
     name: "Vindicator"
     category: SMG
     price: 1800
-    damage: 2.5
-    pellets: 1
+    damage: 4
     headshot: 2.0
     magazine: 17
     reload: 10
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 0
-    fire-interval: 1
+    fire-interval: 1       # 射速 1200
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.80
-    spread-moving: 1.80
-    spread-per-shot: 0.22
-    spread-cap: 3.0
-    recoil: 0.3
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   him416c:
     name: "Him-416c"
     category: SMG
     price: 2200
-    damage: 3.0
-    pellets: 1
+    damage: 5
     headshot: 2.0
     magazine: 30
     reload: 15
     reload-mode: MAGAZINE
-    move-speed: 0.90
+    move-speed: 0.9
     switch-ticks: 10
     fire-interval: 1
     fire-mode: AUTO
     suppressed: false
     range-preset: MID
-    bullet-speed: 2.5
-    spread: 0.60
-    spread-moving: 1.50
-    spread-per-shot: 0.18
-    spread-cap: 2.5
-    recoil: 0.3
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   pillager90:
     name: "Pillager-90"
     category: SMG
     price: 2300
-    damage: 2.0
-    pellets: 1
+    damage: 2
     headshot: 1.5
     magazine: 50
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.90
+    move-speed: 0.9
     switch-ticks: 10
     fire-interval: 1
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.90
-    spread-moving: 2.00
-    spread-per-shot: 0.24
-    spread-cap: 3.2
-    recoil: 0.3
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   minec10:
     name: "Minec-10"
     category: SMG
     price: 1800
-    damage: 2.0
-    pellets: 1
+    damage: 2
     headshot: 1.5
     magazine: 26
     reload: 12
     reload-mode: MAGAZINE
-    move-speed: 1.00
+    move-speed: 1.0
     switch-ticks: 0
     fire-interval: 1
     fire-mode: AUTO
     suppressed: true
     range-preset: NEAR
-    bullet-speed: 2.5
-    spread: 0.85
-    spread-moving: 1.80
-    spread-per-shot: 0.22
-    spread-cap: 3.0
-    recoil: 0.3
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.blaze.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   # ---------------- 突击步枪（音效：爆炸） ----------------
   sculk:
     name: "Sculk"
     category: RIFLE
     price: 2600
-    damage: 8.0
-    pellets: 1
+    damage: 19
     headshot: 2.0
     magazine: 20
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.80
+    move-speed: 0.8
     switch-ticks: 16
-    fire-interval: 3
+    fire-interval: 3       # 射速 400
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
-    bullet-speed: 3.0
-    spread: 0.15
-    spread-moving: 1.50
-    spread-per-shot: 0.50
-    spread-cap: 2.5
-    recoil: 0.6
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   furnance:
     name: "Furnance"
     category: RIFLE
     price: 2800
-    damage: 7.0
-    pellets: 1
+    damage: 16
     headshot: 2.0
     magazine: 24
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.80
+    move-speed: 0.8
     switch-ticks: 16
-    fire-interval: 2
+    fire-interval: 2       # 射速 600
     fire-mode: BURST
     burst-count: 3
     burst-cooldown: 8
     suppressed: false
     range-preset: FAR
-    bullet-speed: 3.0
-    spread: 0.40
-    spread-moving: 1.40
-    spread-per-shot: 0.30
-    spread-cap: 2.5
-    recoil: 0.5
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   creeper47:
     name: "Creeper-47"
     category: RIFLE
     price: 3200
-    damage: 5.5
-    pellets: 1
+    damage: 16
     headshot: 2.0
     magazine: 30
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.80
+    move-speed: 0.8
     switch-ticks: 16
     fire-interval: 2
     fire-mode: AUTO
     suppressed: false
     range-preset: MID
-    bullet-speed: 3.0
-    spread: 0.45
-    spread-moving: 1.40
-    spread-per-shot: 0.28
-    spread-cap: 2.8
-    recoil: 0.5
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   kravager:
     name: "Kravager"
     category: RIFLE
     price: 3200
-    damage: 5.0
-    pellets: 1
+    damage: 13
     headshot: 2.0
     magazine: 30
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.90
+    move-speed: 0.9
     switch-ticks: 10
-    fire-interval: 2
+    fire-interval: 20      # 草案写"射速60"=1 发/秒；疑似 600 的笔误，待裁定 Q08
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
-    bullet-speed: 3.0
-    spread: 0.40
-    spread-moving: 1.30
-    spread-per-shot: 0.26
-    spread-cap: 2.6
-    recoil: 0.5
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   # ---------------- 轻机枪（音效：爆炸） ----------------
   nether:
     name: "Nether"
     category: LMG
     price: 2000
-    damage: 3.5
-    pellets: 1
+    damage: 5
     headshot: 1.5
     magazine: 200
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.50
-    switch-ticks: 16
-    fire-interval: 3
+    move-speed: 0.5
+    switch-ticks: 16       # 草案未标注，暂定 16
+    fire-interval: 3       # 射速 400
     fire-mode: AUTO
     suppressed: false
     range-preset: MID
-    bullet-speed: 3.0
-    spread: 1.00
-    spread-moving: 2.20
-    spread-per-shot: 0.30
-    spread-cap: 4.0
-    recoil: 0.35
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   quartz191:
     name: "Quartz-191"
     category: LMG
     price: 3500
-    damage: 5.0
-    pellets: 1
+    damage: 8
     headshot: 2.0
     magazine: 60
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.70
-    switch-ticks: 16
+    move-speed: 0.7
+    switch-ticks: 16       # 草案未标注，暂定 16
     fire-interval: 3
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
-    bullet-speed: 3.0
-    spread: 0.70
-    spread-moving: 1.80
-    spread-per-shot: 0.28
-    spread-cap: 3.5
-    recoil: 0.35
-    knockback: 0.0
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
-  # ---------------- 狙击步枪（音效：爆炸 + 命中叠加） ----------------
+  # ---------------- 狙击步枪（音效：爆炸 + 命中叠加 breeze.jump） ----------------
   bridgekeeper:
     name: "BridgeKeeper"
     category: SNIPER
     price: 3000
-    damage: 11.0
-    pellets: 1
+    damage: 20
     headshot: 2.0
     magazine: 12
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.60
-    switch-ticks: 16
+    move-speed: 0.6
+    switch-ticks: 16       # 草案未标注，暂定 16
     fire-interval: 10
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
-    bullet-speed: 4.5
-    spread: 0.05
-    spread-moving: 3.00
-    spread-per-shot: 0.60
-    spread-cap: 4.0
-    recoil: 1.0
-    knockback: 0.0
-    scoped: true
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   illusioner700:
     name: "Illusioner-700"
     category: SNIPER
     price: 1600
-    damage: 10.0
-    pellets: 1
+    damage: 18
     headshot: 2.0
     magazine: 6
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.50
-    switch-ticks: 16
+    move-speed: 0.5
+    switch-ticks: 16       # 草案未标注，暂定 16
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
-    bullet-speed: 4.5
-    spread: 0.08
-    spread-moving: 3.20
-    spread-per-shot: 0.80
-    spread-cap: 4.0
-    recoil: 1.0
-    knockback: 0.0
-    scoped: true
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   fortune:
     name: "Fortune"
     category: SNIPER
     price: 2000
-    damage: 10.0
-    pellets: 1
-    headshot: 2.0
+    damage: 20
+    headshot: 1.5
     magazine: 2
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.50
-    switch-ticks: 16
+    move-speed: 0.5
+    switch-ticks: 16       # 草案未标注，暂定 16
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: MID
-    bullet-speed: 4.5
-    spread: 0.08
-    spread-moving: 3.20
-    spread-per-shot: 0.80
-    spread-cap: 4.0
-    recoil: 1.0
-    knockback: 0.0
-    scoped: true
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   awither:
     name: "A-Wither"
     category: SNIPER
     price: 4000
-    damage: 22.0
-    pellets: 1
+    damage: 40
     headshot: 1.0
     magazine: 5
     reload: 24
     reload-mode: MAGAZINE
-    move-speed: 0.50
-    switch-ticks: 16
+    move-speed: 0.5
+    switch-ticks: 16       # 草案未标注，暂定 16
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
-    bullet-speed: 4.5
-    spread: 0.04
-    spread-moving: 3.00
-    spread-per-shot: 0.80
-    spread-cap: 4.0
-    recoil: 1.0
-    knockback: 0.0
-    scoped: true
-    sound-shoot: "minecraft:entity.generic.explode"
-    sound-hit: "minecraft:entity.breeze.jump"
 
-  # ---------------- 霰弹枪（音效：末影龙受伤；可击退；无爆头） ----------------
+  # ---------------- 霰弹枪（音效：末影龙受伤；无爆头；8 格硬切断） ----------------
   magma1014:
     name: "Magma-1014"
     category: SHOTGUN
     price: 1200
-    damage: 3.0
-    pellets: 8
+    damage: 20
     headshot: 1.0
     magazine: 8
-    reload: 8
+    reload: 8              # 逐发装填：按一次 F 花 8 tick 装 1 发
     reload-mode: SHELL
-    move-speed: 0.80
-    switch-ticks: 10
+    move-speed: 0.8
+    switch-ticks: 10       # 草案未标注，暂定 10
     fire-interval: 16
     fire-mode: SEMI
     suppressed: false
     range-preset: SHOTGUN
-    bullet-speed: 2.0
-    spread: 3.0
-    spread-moving: 5.0
-    spread-per-shot: 0.0
-    spread-cap: 5.0
-    recoil: 0.8
-    knockback: 0.35
-    sound-shoot: "minecraft:entity.ender_dragon.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
   evoker8:
     name: "Evoker-8"
     category: SHOTGUN
     price: 1800
-    damage: 1.8
-    pellets: 6
+    damage: 10
     headshot: 1.0
     magazine: 30
     reload: 20
     reload-mode: MAGAZINE
-    move-speed: 0.80
-    switch-ticks: 10
-    fire-interval: 4
+    move-speed: 0.8
+    switch-ticks: 10       # 草案未标注，暂定 10
+    fire-interval: 4       # 射速 300
     fire-mode: AUTO
     suppressed: false
     range-preset: SHOTGUN
-    bullet-speed: 2.0
-    spread: 4.5
-    spread-moving: 6.0
-    spread-per-shot: 0.0
-    spread-cap: 6.5
-    recoil: 0.8
-    knockback: 0.25
-    sound-shoot: "minecraft:entity.ender_dragon.hurt"
-    sound-hit: "minecraft:entity.breeze.jump"
 
-# ---------------- 投掷物 ----------------
+# ---------------- 投掷物（严格按草案） ----------------
 grenades:
   smoke:
-    name: "烟雾弹"
+    name: "烟"
     price: 200
     fuse-ticks: 60
     radius: 6.0
-    duration-ticks: 300
+    duration-ticks: 300        # 草案未写持续，暂定 15s，待裁定
     bounce: true
-    damage: 0.0
   flash:
-    name: "闪光弹"
+    name: "闪"
     price: 200
     fuse-ticks: 30
     radius: 10.0
-    duration-formula: "30 + 10 * floor(distance)"
+    duration: "30 + 10 * floor(distance)"
     bounce: true
   he:
-    name: "破片手雷"
+    name: "雷"
     price: 200
     fuse-ticks: 60
     radius: 5.0
-    damage-formula: "5 + 5 * (5 - floor(distance))"
+    damage: "5 + 5 * (5 - floor(distance))"
     bounce: true
   gas:
-    name: "毒气弹"
+    name: "毒气"
     price: 200
     fuse-ticks: 0
     trigger: CONTACT
     radius: 4.0
-    duration-ticks: 160
     bounce: false
-    damage-per-second: 2.0
 
-# ---------------- 装备 ----------------
+# ---------------- 装备（严格按草案） ----------------
 equipment:
   armor_1:
     name: "防弹衣 I"
     price: 600
-    absorption-amplifier: 1     # 吸收 II = +8 点
+    absorption-amplifier: 1    # 吸收 II = +8 点
   armor_2:
     name: "防弹衣 II"
     price: 1200
-    absorption-amplifier: 2     # 吸收 III = +12 点
+    absorption-amplifier: 2    # 吸收 III = +12 点
