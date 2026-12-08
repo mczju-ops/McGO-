@@ -162,6 +162,11 @@ public final class BombService implements Listener {
         if (plantTask != null) {
             return;
         }
+        var clicked = event.getClickedBlock();
+        if (clicked == null || !session.isInBombSite(clicked.getLocation())) {
+            player.sendActionBar(Component.text("只能把炸弹安放在包点内", NamedTextColor.RED));
+            return;
+        }
         event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
         player.sendActionBar(Component.text("安放炸弹…", NamedTextColor.RED));
         plantTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {

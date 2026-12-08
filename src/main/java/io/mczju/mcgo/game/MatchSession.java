@@ -437,6 +437,9 @@ public final class MatchSession {
         if (current != null && current.corpseService() != null) {
             current.corpseService().cleanup();
         }
+        if (current != null && current.grenades() != null) {
+            current.grenades().cleanup();
+        }
         if (roundTask != null) {
             roundTask.cancel();
             roundTask = null;
@@ -550,6 +553,9 @@ public final class MatchSession {
             }
             if (plugin.corpseService() != null) {
                 plugin.corpseService().cleanup();
+            }
+            if (plugin.grenades() != null) {
+                plugin.grenades().cleanup();
             }
         }
     }
@@ -785,6 +791,12 @@ public final class MatchSession {
             }
         }
         updateSidebar();
+    }
+
+    public boolean isInBombSite(Location location) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        return plugin == null || plugin.maps() == null
+                || plugin.maps().isInSite(room.mapId, location);
     }
 
     public Location respawnLocation(Player player) {

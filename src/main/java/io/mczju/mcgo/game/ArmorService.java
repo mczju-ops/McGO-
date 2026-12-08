@@ -19,12 +19,17 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ArmorService {
 
     private final NamespacedKey key;
+    private final java.util.Map<java.util.UUID, ItemStack[]> originals = new java.util.HashMap<>();
 
     public ArmorService(JavaPlugin plugin) {
         this.key = new NamespacedKey(plugin, "team_armor");
     }
 
     public void apply(Player player, TeamColor team) {
+        originals.computeIfAbsent(player.getUniqueId(), id -> new ItemStack[]{
+                player.getInventory().getChestplate(),
+                player.getInventory().getHelmet()
+        });
         player.getInventory().setChestplate(piece(Material.LEATHER_CHESTPLATE, team,
                 -3.0, "team_armor_chest", EquipmentSlotGroup.CHEST));
         player.getInventory().setHelmet(piece(Material.LEATHER_HELMET, team,
@@ -51,6 +56,12 @@ public final class ArmorService {
     }
 
     public void remove(Player player) {
+        ItemStack[] original = originals.remove(player.getUniqueId());
+        if (original != null) {
+            player.getInventory().setChestplate(original[0]);
+            player.getInventory().setHelmet(original[1]);
+            return;
+        }
         if (isTeamArmor(player.getInventory().getChestplate())) {
             player.getInventory().setChestplate(null);
         }

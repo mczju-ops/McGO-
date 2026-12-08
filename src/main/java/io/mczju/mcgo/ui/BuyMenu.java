@@ -22,7 +22,7 @@ import java.util.List;
 /** 爆破购买界面：54 格，PREP 限时，左键买/右键退同名，同栏位禁止重复。 */
 public final class BuyMenu {
 
-    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG", "EQUIPMENT"};
+    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG", "EQUIPMENT", "GRENADE"};
 
     private BuyMenu() {
     }
@@ -80,6 +80,12 @@ public final class BuyMenu {
                     "价格  1200 金币", "吸收 III（+12）",
                     armor2 ? "已拥有（右键退款）" : "左键购买"));
             slot = 12;
+        } else if (selected.equals("GRENADE")) {
+            offerGrenade(inventory, holder, plugin, 9, io.mczju.mcgo.game.GrenadeService.Type.HE);
+            offerGrenade(inventory, holder, plugin, 10, io.mczju.mcgo.game.GrenadeService.Type.FLASH);
+            offerGrenade(inventory, holder, plugin, 11, io.mczju.mcgo.game.GrenadeService.Type.SMOKE);
+            offerGrenade(inventory, holder, plugin, 12, io.mczju.mcgo.game.GrenadeService.Type.GAS);
+            slot = 13;
         }
         for (WeaponSpec spec : catalog.weapons()) {
             if (slot > 44) {
@@ -134,6 +140,10 @@ public final class BuyMenu {
         }
         if (id.equals("defuse_kit")) {
             handleKit(player, game, session, plugin, rightClick);
+            return;
+        }
+        if (id.startsWith("grenade_")) {
+            handleGrenade(player, game, session, plugin, id.substring("grenade_".length()), rightClick);
             return;
         }
         if (id.equals("armor1") || id.equals("armor2")) {
@@ -217,6 +227,59 @@ public final class BuyMenu {
         open(player, game, "EQUIPMENT");
     }
 
+    private static void offerGrenade(Inventory inventory, McGoMenuHolder holder, McGOPlugin plugin,
+                                     int slot, io.mczju.mcgo.game.GrenadeService.Type type) {
+        holder.offers().put(slot, "grenade_" + type.name());
+        inventory.setItem(slot, GuiItems.item(Material.SNOWBALL, type.display, NamedTextColor.GOLD,
+                "价格  200 金币", "同种最多 2 颗", "左键购买"));
+    }
+
+    private static void handleGrenade(Player player, McGOGame game, MatchSession session,
+                                      McGOPlugin plugin, String typeName, boolean rightClick) {
+        io.mczju.mcgo.game.GrenadeService.Type type;
+        try {
+            type = io.mczju.mcgo.game.GrenadeService.Type.valueOf(typeName);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        ItemStack current = player.getInventory().getItem(3);
+        var currentType = plugin.grenades().type(current);
+        if (rightClick) {
+            if (currentType != type) {
+                player.sendMessage(Component.text("没有这种投掷物。", NamedTextColor.RED));
+                return;
+            }
+            if (current.getAmount() <= 1) {
+                player.getInventory().setItem(3, null);
+            } else {
+                current.setAmount(current.getAmount() - 1);
+            }
+            session.addMoney(player.getUniqueId(), 200);
+            player.sendMessage(Component.text("已退款 1 颗投掷物。", NamedTextColor.GREEN));
+            open(player, game, "GRENADE");
+            return;
+        }
+        if (current != null && currentType != type) {
+            player.sendMessage(Component.text("同栏位只能带一种投掷物，请先退款。", NamedTextColor.RED));
+            return;
+        }
+        if (current != null && current.getAmount() >= 2) {
+            player.sendMessage(Component.text("同种最多 2 颗。", NamedTextColor.RED));
+            return;
+        }
+        if (!session.spend(player.getUniqueId(), 200)) {
+            player.sendMessage(Component.text("金币不足。", NamedTextColor.RED));
+            return;
+        }
+        if (current == null) {
+            player.getInventory().setItem(3, plugin.grenades().item(type, 1));
+        } else {
+            current.setAmount(current.getAmount() + 1);
+        }
+        player.sendMessage(Component.text("已购买 " + type.display + "。", NamedTextColor.GREEN));
+        open(player, game, "GRENADE");
+    }
+
     private static void handleArmor(Player player, McGOGame game, MatchSession session,
                                     int level, boolean rightClick) {
         int current = session.armorLevel(player.getUniqueId());
@@ -253,6 +316,22 @@ public final class BuyMenu {
 
     private static void refundCurrent(Player player, McGOGame game, MatchSession session,
                                       McGOPlugin plugin, String category) {
+        if ("GRENADE".equals(category)) {
+            ItemStack stack = player.getInventory().getItem(3);
+            if (plugin.grenades().type(stack) == null) {
+                player.sendMessage(Component.text("没有可退款的投掷物。", NamedTextColor.RED));
+            } else {
+                if (stack.getAmount() <= 1) {
+                    player.getInventory().setItem(3, null);
+                } else {
+                    stack.setAmount(stack.getAmount() - 1);
+                }
+                session.addMoney(player.getUniqueId(), 200);
+                player.sendMessage(Component.text("已退款 1 颗投掷物。", NamedTextColor.GREEN));
+            }
+            open(player, game, "GRENADE");
+            return;
+        }
         if ("EQUIPMENT".equals(category)) {
             if (session.hasKit(player.getUniqueId())) {
                 session.removeKit(player.getUniqueId());

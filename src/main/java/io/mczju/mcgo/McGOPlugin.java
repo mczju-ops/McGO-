@@ -12,6 +12,9 @@ import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.game.ArmorService;
 import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
+import io.mczju.mcgo.game.GrenadeService;
+import io.mczju.mcgo.game.SpectatorChatListener;
+import io.mczju.mcgo.map.MapService;
 import io.mczju.mcgo.game.DeathService;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
@@ -52,6 +55,8 @@ public final class McGOPlugin extends JavaPlugin {
     private ArmorService armorService;
     private BombService bombService;
     private CorpseService corpseService;
+    private MapService mapService;
+    private GrenadeService grenadeService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -80,6 +85,11 @@ public final class McGOPlugin extends JavaPlugin {
             getServer().getPluginManager().registerEvents(bombService, this);
             this.corpseService = new CorpseService(this);
             getServer().getPluginManager().registerEvents(corpseService, this);
+            this.mapService = new MapService(this);
+            mapService.reload();
+            this.grenadeService = new GrenadeService(this);
+            getServer().getPluginManager().registerEvents(grenadeService, this);
+            getServer().getPluginManager().registerEvents(new SpectatorChatListener(), this);
             getServer().getPluginManager().registerEvents(weaponService, this);
             getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
         } catch (Throwable t) {
@@ -316,5 +326,13 @@ public final class McGOPlugin extends JavaPlugin {
 
     public CorpseService corpseService() {
         return corpseService;
+    }
+
+    public MapService maps() {
+        return mapService;
+    }
+
+    public GrenadeService grenades() {
+        return grenadeService;
     }
 }
