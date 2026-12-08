@@ -187,6 +187,32 @@ public final class BombService implements Listener {
     }
 
     @EventHandler
+    public void onGiveBomb(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof Player target) || target.equals(event.getPlayer())) {
+            return;
+        }
+        Player giver = event.getPlayer();
+        MatchSession session = sessionOf(giver);
+        if (session == null || !session.isDefuse()) {
+            return;
+        }
+        if (!isBomb(giver.getInventory().getItem(4))) {
+            return;
+        }
+        if (session.teamOf(giver.getUniqueId()) != session.attackTeam()
+                || session.teamOf(target.getUniqueId()) != session.attackTeam()) {
+            return;
+        }
+        if (isBomb(target.getInventory().getItem(4))) {
+            return;
+        }
+        giver.getInventory().setItem(4, placeholderItem());
+        target.getInventory().setItem(4, bombItem());
+        giver.sendMessage(Component.text("已把炸弹交给 " + target.getName(), NamedTextColor.RED));
+        target.sendMessage(Component.text("你拿到了炸弹。", NamedTextColor.RED));
+    }
+
+    @EventHandler
     public void onDefuse(PlayerInteractEntityEvent event) {
         if (!(event.getRightClicked() instanceof TNTPrimed tnt) || bombEntity == null
                 || !bombEntity.equals(tnt.getUniqueId())) {

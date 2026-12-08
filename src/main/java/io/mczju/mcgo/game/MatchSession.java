@@ -421,6 +421,9 @@ public final class MatchSession {
         if (current != null && current.bombService() != null) {
             current.bombService().cleanup(this);
         }
+        if (current != null && current.corpseService() != null) {
+            current.corpseService().cleanup();
+        }
         if (roundTask != null) {
             roundTask.cancel();
             roundTask = null;
@@ -521,6 +524,9 @@ public final class MatchSession {
             }
             if (plugin.bombService() != null) {
                 plugin.bombService().cleanup(this);
+            }
+            if (plugin.corpseService() != null) {
+                plugin.corpseService().cleanup();
             }
         }
     }
