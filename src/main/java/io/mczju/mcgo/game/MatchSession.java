@@ -44,6 +44,7 @@ public final class MatchSession {
     private final Map<UUID, Integer> deaths = new HashMap<>();
     private final Map<UUID, Integer> money = new HashMap<>();
     private final java.util.Set<UUID> kits = new HashSet<>();
+    private final Map<UUID, Integer> armorLevel = new HashMap<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Random random = new Random();
 
@@ -121,6 +122,18 @@ public final class MatchSession {
 
     public int teamKills(TeamColor team) {
         return teamKills.getOrDefault(team, 0);
+    }
+
+    public int armorLevel(UUID uuid) {
+        return armorLevel.getOrDefault(uuid, 0);
+    }
+
+    public void setArmor(UUID uuid, int level) {
+        if (level <= 0) {
+            armorLevel.remove(uuid);
+        } else {
+            armorLevel.put(uuid, Math.min(2, level));
+        }
     }
 
     public boolean hasKit(UUID uuid) {
@@ -435,6 +448,7 @@ public final class MatchSession {
         }
         awardRoundEconomy(winner);
         kits.clear();
+        armorLevel.clear();
         for (PlayerExt player : players()) {
             player.player().showTitle(Title.title(
                     Component.text(winner.displayName() + " 获胜", winner.color(), TextDecoration.BOLD),
@@ -473,6 +487,15 @@ public final class MatchSession {
                             Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))));
                 }
                 updateSidebar();
+            }
+            if (roundNumber == totalRounds() - 1 && redWins == blueWins) {
+                attackTeam = random.nextBoolean() ? TeamColor.RED : TeamColor.BLUE;
+                for (PlayerExt player : players()) {
+                    player.player().showTitle(Title.title(
+                            Component.text("加时", NamedTextColor.GOLD, TextDecoration.BOLD),
+                            Component.text(attackTeam.displayName() + " 进攻", NamedTextColor.GRAY),
+                            Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))));
+                }
             }
             roundNumber++;
             beginPrep();
@@ -780,7 +803,11 @@ public final class MatchSession {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
-        player.setAbsorptionAmount(isDefuse() ? 0.0 : 8.0);
+        int armor = armorLevel(player.getUniqueId());
+        double absorption = isDefuse()
+                ? (armor == 2 ? 12.0 : armor == 1 ? 8.0 : 0.0)
+                : 8.0;
+        player.setAbsorptionAmount(absorption);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
             plugin.weaponService().removeMcgoItems(player);

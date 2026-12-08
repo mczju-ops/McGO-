@@ -69,7 +69,17 @@ public final class BuyMenu {
                     "价格  300 金币（仅防守方）",
                     "拆弹 6s → 3s，本回合有效",
                     hasKit ? "已拥有（右键退款）" : (defender ? "左键购买" : "仅防守方可购买")));
-            slot = 10;
+            boolean armor1 = session.armorLevel(player.getUniqueId()) == 1;
+            boolean armor2 = session.armorLevel(player.getUniqueId()) == 2;
+            holder.offers().put(10, "armor1");
+            holder.offers().put(11, "armor2");
+            inventory.setItem(10, GuiItems.item(Material.IRON_CHESTPLATE, "防弹衣 I", NamedTextColor.WHITE,
+                    "价格  600 金币", "吸收 II（+8）",
+                    armor1 ? "已拥有（右键退款）" : "左键购买"));
+            inventory.setItem(11, GuiItems.item(Material.DIAMOND_CHESTPLATE, "防弹衣 II", NamedTextColor.WHITE,
+                    "价格  1200 金币", "吸收 III（+12）",
+                    armor2 ? "已拥有（右键退款）" : "左键购买"));
+            slot = 12;
         }
         for (WeaponSpec spec : catalog.weapons()) {
             if (slot > 44) {
@@ -124,6 +134,10 @@ public final class BuyMenu {
         }
         if (id.equals("defuse_kit")) {
             handleKit(player, game, session, plugin, rightClick);
+            return;
+        }
+        if (id.equals("armor1") || id.equals("armor2")) {
+            handleArmor(player, game, session, id.equals("armor2") ? 2 : 1, rightClick);
             return;
         }
         WeaponSpec spec = plugin.weapons().weapon(id);
@@ -203,6 +217,40 @@ public final class BuyMenu {
         open(player, game, "EQUIPMENT");
     }
 
+    private static void handleArmor(Player player, McGOGame game, MatchSession session,
+                                    int level, boolean rightClick) {
+        int current = session.armorLevel(player.getUniqueId());
+        int price = level == 2 ? 1200 : 600;
+        if (rightClick) {
+            if (current != level) {
+                player.sendMessage(Component.text("没有这件防弹衣。", NamedTextColor.RED));
+                return;
+            }
+            session.setArmor(player.getUniqueId(), 0);
+            player.setAbsorptionAmount(0);
+            session.addMoney(player.getUniqueId(), price);
+            player.sendMessage(Component.text("已退款防弹衣。", NamedTextColor.GREEN));
+            open(player, game, "EQUIPMENT");
+            return;
+        }
+        if (current == level) {
+            player.sendMessage(Component.text("已拥有这件防弹衣，右键可退款。", NamedTextColor.YELLOW));
+            return;
+        }
+        if (current > 0) {
+            player.sendMessage(Component.text("请先退款当前防弹衣。", NamedTextColor.RED));
+            return;
+        }
+        if (!session.spend(player.getUniqueId(), price)) {
+            player.sendMessage(Component.text("金币不足。", NamedTextColor.RED));
+            return;
+        }
+        session.setArmor(player.getUniqueId(), level);
+        player.setAbsorptionAmount(level == 2 ? 12.0 : 8.0);
+        player.sendMessage(Component.text("已购买防弹衣。", NamedTextColor.GREEN));
+        open(player, game, "EQUIPMENT");
+    }
+
     private static void refundCurrent(Player player, McGOGame game, MatchSession session,
                                       McGOPlugin plugin, String category) {
         if ("EQUIPMENT".equals(category)) {
@@ -211,8 +259,14 @@ public final class BuyMenu {
                 player.getInventory().setItem(4, null);
                 session.addMoney(player.getUniqueId(), 300);
                 player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
+            } else if (session.armorLevel(player.getUniqueId()) > 0) {
+                int level = session.armorLevel(player.getUniqueId());
+                session.setArmor(player.getUniqueId(), 0);
+                player.setAbsorptionAmount(0);
+                session.addMoney(player.getUniqueId(), level == 2 ? 1200 : 600);
+                player.sendMessage(Component.text("已退款防弹衣。", NamedTextColor.GREEN));
             } else {
-                player.sendMessage(Component.text("没有可退款的拆弹器。", NamedTextColor.RED));
+                player.sendMessage(Component.text("没有可退款的装备。", NamedTextColor.RED));
             }
             open(player, game, "EQUIPMENT");
             return;
