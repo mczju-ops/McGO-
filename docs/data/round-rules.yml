@@ -58,6 +58,7 @@ modes:
       slot: 5
       side: DEFENDERS
       scope: ROUND                 # 仅本回合有效，回合结束清除
+      refundable: true             # PREP 内退款，同时取消升级
       defuse-ticks: 60             # 拆弹速度翻倍
     bomb-fuse-ticks: 800
     bomb-damage-radius: 12
