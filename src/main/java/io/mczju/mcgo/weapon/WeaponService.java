@@ -479,7 +479,7 @@ public final class WeaponService implements Listener {
         }
         AbstractGameHolder holder = new AbstractGameHolder(attacker);
         MatchSession session = holder.session();
-        if (session == null || session.isFfa()) {
+        if (session == null || session.isFfa() || session.isDefuse()) {
             return true;
         }
         TeamColor a = session.teamOf(attacker.getUniqueId());

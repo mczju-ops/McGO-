@@ -4,6 +4,9 @@ package io.mczju.mcgo.game;
 public enum MatchPhase {
     WAITING,
     COUNTDOWN,
+    PREP,
     LIVE,
+    ROUND_END,
+    HALF_SWAP,
     ENDED
 }

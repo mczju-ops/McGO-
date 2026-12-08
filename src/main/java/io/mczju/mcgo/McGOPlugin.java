@@ -9,6 +9,8 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.game.ArmorService;
+import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.DeathService;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
@@ -44,6 +46,8 @@ public final class McGOPlugin extends JavaPlugin {
     private Messages messages;
     private WeaponCatalog weaponCatalog;
     private WeaponService weaponService;
+    private ArmorService armorService;
+    private BombService bombService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -67,6 +71,9 @@ public final class McGOPlugin extends JavaPlugin {
         try {
             this.weaponCatalog = new WeaponCatalog(this);
             this.weaponService = new WeaponService(this, weaponCatalog, new ItemFactory(this));
+            this.armorService = new ArmorService(this);
+            this.bombService = new BombService(this);
+            getServer().getPluginManager().registerEvents(bombService, this);
             getServer().getPluginManager().registerEvents(weaponService, this);
             getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
         } catch (Throwable t) {
@@ -96,6 +103,9 @@ public final class McGOPlugin extends JavaPlugin {
         if (weaponService != null) {
             for (Player player : getServer().getOnlinePlayers()) {
                 weaponService.removeMcgoItems(player);
+                if (armorService != null) {
+                    armorService.remove(player);
+                }
             }
         }
         try {
@@ -274,5 +284,13 @@ public final class McGOPlugin extends JavaPlugin {
 
     public WeaponService weaponService() {
         return weaponService;
+    }
+
+    public ArmorService armorService() {
+        return armorService;
+    }
+
+    public BombService bombService() {
+        return bombService;
     }
 }

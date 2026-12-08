@@ -47,7 +47,8 @@ public final class DeathService implements Listener {
         }
 
         if (session.isDefuse()) {
-            // 爆破：死亡后不自动复活，等回合结束（M4）。
+            // 爆破：死亡后不自动复活，等回合结束；先判是否全灭。
+            session.onDefuseDeath(victim);
             return;
         }
 

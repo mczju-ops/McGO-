@@ -26,8 +26,13 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             // 关服时 McGO 已 disabled，默认策略可能再注册任务；这里直接跳过。
             return;
         }
-        if (plugin.weaponService() != null && player.player().isOnline()) {
-            plugin.weaponService().removeMcgoItems(player.player());
+        if (player.player().isOnline()) {
+            if (plugin.weaponService() != null) {
+                plugin.weaponService().removeMcgoItems(player.player());
+            }
+            if (plugin.armorService() != null) {
+                plugin.armorService().remove(player.player());
+            }
         }
         MatchSession session = mcgoGame.session();
         if (session != null) {

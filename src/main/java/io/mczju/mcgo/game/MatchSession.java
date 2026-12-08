@@ -54,6 +54,13 @@ public final class MatchSession {
     private BukkitTask countdownTask;
     private BukkitTask sidebarTask;
     private BukkitTask matchEndTask;
+    private BukkitTask roundTask;
+    private int roundNumber = 1;
+    private int redWins;
+    private int blueWins;
+    private boolean halfSwapped;
+    private TeamColor attackTeam = TeamColor.RED;
+    private boolean bombPlanted;
 
     public MatchSession(McGOGame game, McGORoom room) {
         this.game = game;
@@ -86,6 +93,18 @@ public final class MatchSession {
 
     public boolean isDefuse() {
         return "DEFUSE".equalsIgnoreCase(mode());
+    }
+
+    public TeamColor attackTeam() {
+        return attackTeam;
+    }
+
+    public boolean bombPlanted() {
+        return bombPlanted;
+    }
+
+    public void setBombPlanted(boolean value) {
+        this.bombPlanted = value;
     }
 
     public int killsOf(UUID uuid) {
@@ -158,6 +177,10 @@ public final class MatchSession {
             beginLive();
             return;
         }
+        if (isDefuse()) {
+            startDefuse();
+            return;
+        }
         phase = MatchPhase.COUNTDOWN;
         countdownSeconds = 10;
         ensureSidebar();
@@ -211,6 +234,146 @@ public final class MatchSession {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 爆破回合
+    // ------------------------------------------------------------------
+
+    private void startDefuse() {
+        if (phase == MatchPhase.LIVE || phase == MatchPhase.ENDED) {
+            return;
+        }
+        assignBalanced();
+        roundNumber = 1;
+        redWins = 0;
+        blueWins = 0;
+        halfSwapped = false;
+        attackTeam = TeamColor.RED;
+        beginPrep();
+    }
+
+    private void beginPrep() {
+        phase = MatchPhase.PREP;
+        for (PlayerExt player : players()) {
+            if (player.player().isDead()) {
+                player.player().spigot().respawn();
+            }
+        }
+        Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+            for (PlayerExt player : players()) {
+                prepareRespawn(player.player());
+                player.player().showTitle(Title.title(
+                        Component.text("第 " + roundNumber + " 回合", NamedTextColor.GOLD,
+                                TextDecoration.BOLD),
+                        Component.text("准备 " + 20 + "s", NamedTextColor.GRAY),
+                        Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(200))
+                ));
+            }
+            McGOPlugin plugin = McGOPlugin.getInstance();
+            if (plugin != null && plugin.bombService() != null) {
+                plugin.bombService().prepareRound(this);
+            }
+        }, 1L);
+        updateSidebar();
+        roundTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), this::beginRound, 20L * 20L);
+    }
+
+    private void beginRound() {
+        if (phase != MatchPhase.PREP) {
+            return;
+        }
+        phase = MatchPhase.LIVE;
+        for (PlayerExt player : players()) {
+            player.player().showTitle(Title.title(
+                    Component.text("开始", NamedTextColor.GREEN, TextDecoration.BOLD),
+                    Component.empty(),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(800), Duration.ofMillis(200))
+            ));
+        }
+        long seconds = room.roundSeconds == null ? 115L : Math.max(30L, room.roundSeconds);
+        roundTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+            if (!bombPlanted) {
+                endRound(attackTeam.opposite());
+            }
+        }, seconds * 20L);
+        updateSidebar();
+    }
+
+    public void onDefuseDeath(Player victim) {
+        if (!isDefuse() || phase != MatchPhase.LIVE) {
+            return;
+        }
+        int attackersAlive = 0;
+        int defendersAlive = 0;
+        for (PlayerExt player : players()) {
+            if (player.player().isDead() || player.player().getUniqueId().equals(victim.getUniqueId())) {
+                continue;
+            }
+            TeamColor team = teams.get(player.getUniqueId());
+            if (team == attackTeam) {
+                attackersAlive++;
+            } else if (team == attackTeam.opposite()) {
+                defendersAlive++;
+            }
+        }
+        if (attackersAlive == 0) {
+            endRound(attackTeam.opposite());
+        } else if (defendersAlive == 0) {
+            endRound(attackTeam);
+        }
+    }
+
+    public void endRound(TeamColor winner) {
+        if (phase != MatchPhase.LIVE) {
+            return;
+        }
+        phase = MatchPhase.ROUND_END;
+        McGOPlugin current = McGOPlugin.getInstance();
+        if (current != null && current.bombService() != null) {
+            current.bombService().cleanup(this);
+        }
+        if (roundTask != null) {
+            roundTask.cancel();
+            roundTask = null;
+        }
+        if (winner == TeamColor.RED) {
+            redWins++;
+        } else {
+            blueWins++;
+        }
+        for (PlayerExt player : players()) {
+            player.player().showTitle(Title.title(
+                    Component.text(winner.displayName() + " 获胜", winner.color(), TextDecoration.BOLD),
+                    Component.text("第 " + roundNumber + " 回合结束", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))
+            ));
+        }
+        updateSidebar();
+        int totalRounds = totalRounds();
+        if (redWins >= winRounds() || blueWins >= winRounds() || roundNumber >= totalRounds) {
+            phase = MatchPhase.ENDED;
+            Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(),
+                    () -> MCZJUGameCore.getGameManager().endGame(game), 60L);
+            return;
+        }
+        roundTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+            if (!halfSwapped && roundNumber == winRounds() - 1) {
+                halfSwapped = true;
+                attackTeam = attackTeam.opposite();
+            }
+            roundNumber++;
+            beginPrep();
+        }, 8L * 20L);
+    }
+
+    private int winRounds() {
+        long value = room.winRounds == null ? 7L : room.winRounds;
+        return (int) Math.max(5L, Math.min(9L, value));
+    }
+
+    private int totalRounds() {
+        return winRounds() * 2 - 1;
+    }
+
     public void stop() {
         phase = MatchPhase.ENDED;
         if (countdownTask != null) {
@@ -225,6 +388,10 @@ public final class MatchSession {
             matchEndTask.cancel();
             matchEndTask = null;
         }
+        if (roundTask != null) {
+            roundTask.cancel();
+            roundTask = null;
+        }
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null) {
@@ -237,7 +404,13 @@ public final class MatchSession {
             for (PlayerExt player : players()) {
                 if (player.player().isOnline()) {
                     plugin.weaponService().removeMcgoItems(player.player());
+                    if (plugin.armorService() != null) {
+                        plugin.armorService().remove(player.player());
+                    }
                 }
+            }
+            if (plugin.bombService() != null) {
+                plugin.bombService().cleanup(this);
             }
         }
     }
@@ -475,6 +648,7 @@ public final class MatchSession {
     }
 
     public void prepareRespawn(Player player) {
+        player.teleport(respawnLocation(player));
         Sidebar personal = sidebars.get(player.getUniqueId());
         if (personal != null) {
             personal.attach(player);
@@ -482,11 +656,17 @@ public final class MatchSession {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
-        player.setAbsorptionAmount(8.0);
+        player.setAbsorptionAmount(isDefuse() ? 0.0 : 8.0);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
             plugin.weaponService().removeMcgoItems(player);
             plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+        }
+        if (isDefuse() && plugin != null && plugin.armorService() != null) {
+            TeamColor team = teams.get(player.getUniqueId());
+            if (team != null) {
+                plugin.armorService().apply(player, team);
+            }
         }
         player.sendActionBar(Component.text("已复活", NamedTextColor.GREEN));
     }
@@ -530,8 +710,15 @@ public final class MatchSession {
             } else {
                 lines.add(Component.text("击杀 " + killsOf(uuid) + "   死亡 " + deathsOf(uuid),
                         NamedTextColor.WHITE));
-                lines.add(Component.text("红 " + teamKills(TeamColor.RED) + "  ·  蓝 " + teamKills(TeamColor.BLUE),
-                        NamedTextColor.GRAY));
+                if (isDefuse()) {
+                    lines.add(Component.text("回合 " + roundNumber + " / " + totalRounds(),
+                            NamedTextColor.GRAY));
+                    lines.add(Component.text("红 " + redWins + " 胜  ·  蓝 " + blueWins + " 胜",
+                            NamedTextColor.GRAY));
+                } else {
+                    lines.add(Component.text("红 " + teamKills(TeamColor.RED)
+                            + "  ·  蓝 " + teamKills(TeamColor.BLUE), NamedTextColor.GRAY));
+                }
             }
             lines.add(Component.text("房主  " + ownerName(), NamedTextColor.DARK_GRAY));
             personal.update(lines);
@@ -550,7 +737,10 @@ public final class MatchSession {
         return switch (phase) {
             case WAITING -> "等待";
             case COUNTDOWN -> "倒计时 " + Math.max(0, countdownSeconds + 1);
+            case PREP -> "准备";
             case LIVE -> "进行中";
+            case ROUND_END -> "回合结束";
+            case HALF_SWAP -> "交换半场";
             case ENDED -> "结束";
         };
     }
