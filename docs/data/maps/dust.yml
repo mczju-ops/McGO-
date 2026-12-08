@@ -1,7 +1,6 @@
 # 地图模板：docs/data/maps/<id>.yml
 # 运行时放到 plugins/McGO/maps/<id>.yml；本文件只作示例与格式参考。
-# ★ 所有地图都在 lobby 世界内，用 AABB 区域表示；不是独立世界。
-# 校验规则见 docs/design/03-大厅-房间-地图.md §7.2
+# ★ 所有地图都在 lobby 世界内；插件只认"传送点 + 包点区域"，不划等待/战斗区域。
 
 id: dust
 display-name: "<gold>Dust II</gold>"
@@ -9,24 +8,11 @@ world: lobby
 min-players: 1
 max-players: 20
 
-# 等待区（安全区，与大厅其它区域不重叠）
-waiting-area:
-  min: { x: -12, y: 60, z: -12 }
-  max: { x: 12, y: 80, z: 12 }
-
-# 准备区（= 购买区；默认与等待区相同）
-prep-area:
-  min: { x: -12, y: 60, z: -12 }
-  max: { x: 12, y: 80, z: 12 }
-
-# 战斗区：放在大厅远处的独立区域，避免与大厅/其它地图重叠
-battle-area:
-  min: { x: 1000, y: 50, z: 1000 }
-  max: { x: 1160, y: 92, z: 1160 }
-
+# 等待区出生点：回合开始 / 死亡复活都落这里
+waiting-spawn: { x: 0, y: 65, z: 0, yaw: 0, pitch: 0 }
 spectator-spawn: { x: 1080, y: 86, z: 1080, yaw: 0, pitch: 40 }
 
-# 每队 10 个出生点；ffa 20 个且彼此 ≥ 8 格
+# 每队 10 个战斗出生点；ffa 20 个且彼此 ≥ 8 格
 spawns:
   red:
     - { x: 1142, y: 66, z: 1080, yaw: 90, pitch: 0 }
@@ -72,7 +58,7 @@ spawns:
     - { x: 1030, y: 68, z: 1110 }
     - { x: 1130, y: 68, z: 1110 }
 
-# 包点：必须在 battle-area 内，1~3 个
+# 包点：立方体区域，1~3 个
 sites:
   A:
     min: { x: 1050, y: 60, z: 1095 }

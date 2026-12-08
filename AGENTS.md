@@ -24,7 +24,7 @@
 | 框架依赖 | `com.github.mczju-ops:MCZJUGameCore:1.5.0`（provided） |
 | 物品依赖 | `io.mczju:MCZJUItemCreator:1.1.0`（provided） |
 | 构建 | Maven（`pom.xml`），产物 `target/McGO-*.jar` |
-| 游戏 ID | `mcgo`（MGC 注册用，`/mgc join mcgo`） |
+| 游戏 ID | `mcgo`（加入用 `/mgc joinroom mcgo <房间>`） |
 | Java 包 | `io.mczju.mcgo` |
 | 语言 | 代码注释、日志、文档、提交信息**一律中文**（专有名词、API 名保留英文） |
 
@@ -103,7 +103,7 @@ Copy-Item target\McGO-*.jar <测试服>\plugins\ -Force
 ```
 
 - 服务器控制台命令前缀：`/mcgo`（玩家）、`/mcgoop`（管理员）。
-- MGC 自带命令：`/mgc join mcgo`、`/mgcop room ...`、`/mgc leave`。
+- MGC 自带命令：`/mgc joinroom mcgo <房间>`、`/mgcop room ...`、`/mgc leave`。
 
 ---
 

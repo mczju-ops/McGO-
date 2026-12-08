@@ -45,7 +45,7 @@ modes:
     round-seconds-choices: [60, 75, 90, 105, 115, 135, 150, 180, 210, 240, 270, 300]
     round-seconds-default: 115
     buy-seconds: 20
-    buy-area-only: true             # 仅准备区内可买/退
+    buy-position: ANY               # 只看 PREP 阶段，不限位置
     force-teleport-at-live: true    # PREP 结束强制传送到战斗区
     round-end-seconds: 8
     half-swap-seconds: 15
@@ -53,6 +53,12 @@ modes:
     match-end-seconds: 15
     plant-ticks: 60
     defuse-ticks: 120
+    defuse-kit:
+      price: 300
+      slot: 5
+      side: DEFENDERS
+      scope: MATCH                 # 本局有效，跨回合/半场
+      defuse-ticks: 60             # 拆弹速度翻倍
     bomb-fuse-ticks: 800
     bomb-damage-radius: 12
     bomb-damage-center: 40
