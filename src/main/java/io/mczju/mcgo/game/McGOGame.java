@@ -3,7 +3,6 @@ package io.mczju.mcgo.game;
 import com.github.mczjuops.mczjugamecore.game.AbstractGame;
 import com.github.mczjuops.mczjugamecore.game.GameMeta;
 import com.github.mczjuops.mczjugamecore.game.MidGameJoinable;
-import com.github.mczjuops.mczjugamecore.game.strategy.wait.DefaultGameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.game.strategy.wait.GameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
@@ -20,6 +19,8 @@ import java.util.List;
 public final class McGOGame extends AbstractGame implements MidGameJoinable {
 
     public static final String ID = "mcgo";
+
+    private MatchSession session;
 
     public McGOGame() {
     }
@@ -41,18 +42,23 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
 
     @Override
     public GameWaitStrategy getGameWaitStrategy() {
-        // M0：最多 20 人、最少 1 人；FFA 的"进人即开"在 M1 用自定义策略替换。
-        return new DefaultGameWaitStrategy(this, 20, 1);
+        return new McgoWaitStrategy(this);
+    }
+
+    /** M1 的会话层；onGameInit 之后才非空。 */
+    public MatchSession session() {
+        return session;
     }
 
     @Override
     protected boolean onGameInit() {
         McGOPlugin plugin = McGOPlugin.getInstance();
-        if (plugin == null) {
+        if (plugin == null || !(getGameRoom() instanceof McGORoom room)) {
             return false;
         }
+        this.session = new MatchSession(this, room);
         if (plugin.config().debug()) {
-            plugin.getLogger().info("McGO 对局初始化：房间=" + roomName());
+            plugin.getLogger().info("McGO 对局初始化：房间=" + roomName() + " 模式=" + room.mode);
         }
         return true;
     }
@@ -63,6 +69,9 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
         if (plugin != null) {
             plugin.getLogger().info("McGO 对局开始：房间=" + roomName());
         }
+        if (session != null) {
+            session.start();
+        }
     }
 
     @Override
@@ -70,6 +79,10 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null) {
             plugin.getLogger().info("McGO 对局取消（等待阶段）：房间=" + roomName());
+        }
+        if (session != null) {
+            session.stop();
+            session = null;
         }
     }
 
@@ -81,6 +94,10 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
             return;
         }
         plugin.getLogger().info("McGO 对局中止：房间=" + roomName());
+        if (session != null) {
+            session.stop();
+            session = null;
+        }
     }
 
     @Override
@@ -89,11 +106,18 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
         if (plugin != null) {
             plugin.getLogger().info("McGO 对局结束：房间=" + roomName());
         }
+        if (session != null) {
+            session.stop();
+            session = null;
+        }
     }
 
     @Override
     public boolean onPlayerMidJoin(PlayerExt player) {
-        // M0 先允许所有中途加入；M3 按模式细分（FFA 直接参战、TDM 直接参战、爆破只观战）。
+        // M1 先允许所有中途加入；M3/M4 按模式细分（爆破中途加入只给观战）。
+        if (session != null) {
+            session.onJoin(player);
+        }
         return true;
     }
 

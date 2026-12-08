@@ -1,19 +1,25 @@
 package io.mczju.mcgo;
 
 import com.github.mczjuops.mczjugamecore.MCZJUGameCore;
+import com.github.mczjuops.mczjugamecore.game.AbstractGame;
 import com.github.mczjuops.mczjugamecore.game.room.AbstractGameRoom;
 import com.github.mczjuops.mczjugamecore.game.room.GameRoomManager;
+import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.mojang.brigadier.Command;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
 import io.mczju.mcgo.player.McGOPlayerData;
+import io.mczju.mcgo.ui.GuiListener;
+import io.mczju.mcgo.ui.RoomListMenu;
+import io.mczju.mcgo.ui.RoomSettingsMenu;
+import io.mczju.mcgo.ui.TeamMenu;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
@@ -59,6 +65,7 @@ public final class McGOPlugin extends JavaPlugin {
             getLogger().severe("注册到 MCZJUGameCore 失败，/mgc joinroom 不可用：" + t);
         }
 
+        getServer().getPluginManager().registerEvents(new GuiListener(), this);
         registerCommands();
 
         getLogger().info("McGO 已启用（游戏 ID=" + McGOGame.ID + "）");
@@ -100,11 +107,56 @@ public final class McGOPlugin extends JavaPlugin {
             commands.register(
                     Commands.literal("mcgo")
                             .executes(context -> {
-                                reply(context.getSource().getSender(), "prefix", "game-name");
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                RoomListMenu.open(player);
                                 return Command.SINGLE_SUCCESS;
                             })
                             .then(Commands.literal("rooms").executes(context -> {
-                                listRooms(context.getSource().getSender());
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                RoomListMenu.open(player);
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("team").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                McGOGame game = gameOf(player);
+                                if (game == null) {
+                                    RoomListMenu.open(player);
+                                } else {
+                                    TeamMenu.open(player, game);
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("settings").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                McGOGame game = gameOf(player);
+                                if (game == null) {
+                                    player.sendMessage(Component.text("你还没有加入房间。"));
+                                } else if (game.session() != null
+                                        && (game.session().isOwner(player.getUniqueId())
+                                        || player.hasPermission("mcgo.admin"))) {
+                                    RoomSettingsMenu.open(player, game);
+                                } else {
+                                    player.sendMessage(Component.text("只有房主能改设置。"));
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("leave").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player != null) {
+                                    player.performCommand("mgc leave");
+                                }
                                 return Command.SINGLE_SUCCESS;
                             }))
                             .build(),
@@ -146,9 +198,17 @@ public final class McGOPlugin extends JavaPlugin {
         }
     }
 
-    /** 简单地把 prefix + 一条文案发给玩家（M0 用）。 */
-    private void reply(CommandSender sender, String prefixKey, String textKey) {
-        sender.sendMessage(messages.get("prefix").append(messages.get(textKey)));
+    private Player player(CommandSender sender) {
+        if (sender instanceof Player player) {
+            return player;
+        }
+        sender.sendMessage(Component.text("该命令只能由玩家执行。"));
+        return null;
+    }
+
+    private McGOGame gameOf(Player player) {
+        AbstractGame game = new PlayerExt(player).getGame();
+        return game instanceof McGOGame mcgoGame ? mcgoGame : null;
     }
 
     public ConfigManager config() {

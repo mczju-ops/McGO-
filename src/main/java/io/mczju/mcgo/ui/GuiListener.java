@@ -1,0 +1,38 @@
+package io.mczju.mcgo.ui;
+
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+
+/** 只处理 McGoMenuHolder 的点击；别的插件菜单一律放行。 */
+public final class GuiListener implements Listener {
+
+    @EventHandler
+    public void onClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof McGoMenuHolder holder)) {
+            return;
+        }
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        int slot = event.getRawSlot();
+        if (slot < 0 || slot >= event.getInventory().getSize()) {
+            return;
+        }
+        switch (holder.type()) {
+            case ROOM_LIST -> RoomListMenu.handleClick(player, holder, slot);
+            case TEAM -> TeamMenu.handleClick(player, holder, slot);
+            case SETTINGS -> RoomSettingsMenu.handleClick(player, holder, slot);
+        }
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof McGoMenuHolder) {
+            event.setCancelled(true);
+        }
+    }
+}
