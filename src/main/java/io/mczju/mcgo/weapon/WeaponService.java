@@ -207,7 +207,7 @@ public final class WeaponService implements Listener {
         if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
             long now = System.currentTimeMillis();
             Long previous = autoLastUse.put(uuid, now);
-            if (previous != null && now - previous <= 500L) {
+            if (previous != null && now - previous <= 200L) {
                 autoConfirmed.add(uuid);
             }
             return;
@@ -236,7 +236,7 @@ public final class WeaponService implements Listener {
             }
             long now = System.currentTimeMillis();
             Long lastUse = autoLastUse.get(uuid);
-            if (lastUse == null || now - lastUse > 500L) {
+            if (lastUse == null || now - lastUse > 200L) {
                 stopAuto(uuid);
                 return;
             }
