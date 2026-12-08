@@ -57,6 +57,10 @@ public final class WeaponService implements Listener {
     private final Set<UUID> scoped = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
+    private final Map<UUID, Integer> autoAmmo = new HashMap<>();
+    private final Map<UUID, Integer> autoSlot = new HashMap<>();
+    private final Map<UUID, Long> autoLastUse = new HashMap<>();
+    private final Set<UUID> autoConfirmed = new HashSet<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -201,14 +205,25 @@ public final class WeaponService implements Listener {
     private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
         if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
+            long now = System.currentTimeMillis();
+            Long previous = autoLastUse.put(uuid, now);
+            if (previous != null && now - previous <= 500L) {
+                autoConfirmed.add(uuid);
+            }
             return;
         }
-        if (items.ammo(stack) <= 0) {
+        int ammo = items.ammo(stack);
+        if (ammo <= 0) {
             playEmpty(player);
             return;
         }
-        // 第一发立即出膛；点按松开后不会再有后续。
-        tryFire(player, stack, spec);
+        // 连发期间弹药放运行时 map，不改主手物品；否则 setItemInMainHand 会清掉 using 状态，
+        // 客户端下一次 use 包才重新开始，射速会被锁在 ~4 发/秒。
+        autoAmmo.put(uuid, ammo);
+        autoSlot.put(uuid, player.getInventory().getHeldItemSlot());
+        autoLastUse.put(uuid, System.currentTimeMillis());
+        autoConfirmed.remove(uuid);
+        fireAutoOnce(player, spec);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline() || player.isDead()) {
                 stopAuto(uuid);
@@ -219,35 +234,76 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            // 只有仍然按住才连发；点按在 4t 后已经松手，直接停。
-            if (!player.isHandRaised()) {
+            long now = System.currentTimeMillis();
+            Long lastUse = autoLastUse.get(uuid);
+            if (lastUse == null || now - lastUse > 500L) {
                 stopAuto(uuid);
+                return;
+            }
+            if (player.isHandRaised()) {
+                autoConfirmed.add(uuid);
+            }
+            if (!autoConfirmed.contains(uuid)) {
                 return;
             }
             if (player.hasActiveItem()) {
                 player.setActiveItemRemainingTime(72000);
             }
-            if (items.ammo(current) <= 0) {
+            int remaining = autoAmmo.getOrDefault(uuid, 0);
+            if (remaining <= 0) {
                 playEmpty(player);
                 stopAuto(uuid);
                 return;
             }
-            long now = System.currentTimeMillis();
             long interval = Math.max(1, spec.fireInterval()) * 50L;
             Long last = lastShotAt.get(uuid);
             if (last == null || now - last >= interval) {
-                lastShotAt.put(uuid, now);
-                fireOnce(player, current, spec);
+                fireAutoOnce(player, spec);
             }
-        // 第一次检查放在武器间隔处；1t 枪按 1t，不为了点射额外延后。
         }, Math.max(1L, spec.fireInterval()), 1L);
         autoTasks.put(uuid, task);
     }
 
+    /** 连发专用：只扣运行时弹药，不碰主手物品，保住 using 状态。 */
+    private void fireAutoOnce(Player player, WeaponSpec spec) {
+        UUID uuid = player.getUniqueId();
+        int remaining = autoAmmo.getOrDefault(uuid, 0);
+        if (remaining <= 0) {
+            playEmpty(player);
+            stopAuto(uuid);
+            return;
+        }
+        autoAmmo.put(uuid, remaining - 1);
+        lastShotAt.put(uuid, System.currentTimeMillis());
+        player.sendActionBar(Component.text("弹药  " + (remaining - 1) + " / " + spec.magazine(),
+                remaining - 1 <= 2 ? NamedTextColor.RED : NamedTextColor.WHITE));
+        shoot(player, spec);
+        recoil(player, spec);
+    }
     private void stopAuto(UUID uuid) {
         BukkitTask task = autoTasks.remove(uuid);
         if (task != null) {
             task.cancel();
+        }
+        Integer ammo = autoAmmo.remove(uuid);
+        Integer slot = autoSlot.remove(uuid);
+        autoLastUse.remove(uuid);
+        autoConfirmed.remove(uuid);
+        if (ammo == null || slot == null) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(uuid);
+        if (player == null) {
+            return;
+        }
+        ItemStack item = player.getInventory().getItem(slot);
+        if (items.isWeapon(item)) {
+            items.setAmmo(item, ammo);
+            WeaponSpec spec = spec(item);
+            if (spec != null) {
+                items.updateLore(item, spec, ammo, scoped.contains(uuid));
+            }
+            player.getInventory().setItem(slot, item);
         }
     }
 
