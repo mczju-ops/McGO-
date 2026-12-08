@@ -68,6 +68,8 @@ modes:
       placeholder-item: "mcgo:bomb_slot"
       corpse-holds-bomb: true
       swap-key: LEFT_CLICK
+      require-placeholder: true            # 必须手持占位符才能从尸体换出炸弹
+      refuse-place-bomb-on-corpse: true    # 手持炸弹左键尸体：拒绝
       give-to-teammate: true
       defenders-can-obtain: false
     corpse:
@@ -130,6 +132,7 @@ go-coin:
   start: 5000
   per-match: 500
   win-bonus: 500
+  ffa-per-3-minutes: 100       # FFA 无“一局”，按 3 分钟发 100
   daily-first-win: 0
   max: 0
   quit-no-reward: true
@@ -162,10 +165,12 @@ weapons:
     bridgekeeper: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
     illusioner700: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
     fortune: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
+  trails:
+    default: CRIT               # 箭矢拖尾/玩家重击粒子
+    crystal: PURCHASABLE        # 水晶拖尾是商店皮肤
   hit-particles:
     body: DEFAULT_OR_SKIN       # 铁块破碎 / 已购买命中特效
     head-extra: "minecraft:raid_omen"   # 参考 MI 游侠爆头粒子，12 颗
-    crystal-trail: true
   armor:
     absorption-1: 8
     absorption-2: 12
