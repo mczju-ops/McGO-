@@ -21,6 +21,11 @@ import java.util.List;
 /** 队伍面板：27 格，0/8 列只放返回/离开；含转让房主。 */
 public final class TeamMenu {
 
+    private static final int[] HEAD_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25
+    };
+
     private TeamMenu() {
     }
 
@@ -62,11 +67,12 @@ public final class TeamMenu {
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到房间列表"));
 
         List<PlayerExt> players = game.getPlayers();
-        int slot = 9;
+        int index = 0;
         for (PlayerExt ext : players) {
-            if (slot > 16) {
+            if (index >= HEAD_SLOTS.length) {
                 break;
             }
+            int slot = HEAD_SLOTS[index];
             TeamColor team = session.teamOf(ext.getUniqueId());
             String teamName = team == null ? "未分队" : team.displayName();
             NamedTextColor color = team == null ? NamedTextColor.GRAY : team.color();
@@ -82,7 +88,7 @@ public final class TeamMenu {
             ));
             head.setItemMeta(meta);
             inventory.setItem(slot, head);
-            slot++;
+            index++;
         }
 
         inventory.setItem(18, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
@@ -148,9 +154,9 @@ public final class TeamMenu {
                 }
             }
             default -> {
-                if (slot >= 9 && slot <= 16 && session.transferSelecting()) {
+                int index = headIndex(slot);
+                if (index >= 0 && session.transferSelecting()) {
                     List<PlayerExt> players = game.getPlayers();
-                    int index = slot - 9;
                     if (index < players.size()) {
                         session.transferOwner(players.get(index).getUniqueId());
                     }
@@ -158,5 +164,14 @@ public final class TeamMenu {
                 }
             }
         }
+    }
+
+    private static int headIndex(int slot) {
+        for (int i = 0; i < HEAD_SLOTS.length; i++) {
+            if (HEAD_SLOTS[i] == slot) {
+                return i;
+            }
+        }
+        return -1;
     }
 }
