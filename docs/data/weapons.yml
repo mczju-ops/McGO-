@@ -1,19 +1,21 @@
 # McGO 武器数值（唯一数据源）
 # 与 docs/design/05-武器数据表.md 逐字段一致。
 #
-# ★ 本文件当前严格按《策划草案》填写；草案未标注的字段以注释标明"暂定"，并登记在 docs/待裁定问题.md。
-# ★ 子弹为"水晶弹药"式即时命中（hitscan），不生成任何实体，因此没有弹速/下坠字段。
-# ★ 伤害 = 每发总伤害（霰弹枪也是总伤害，不是单弹丸）。
+# 数据来源：
+#   - 伤害/价格/弹匣/换弹/移速/射速/爆头/射程预设：策划草案原文
+#   - 切枪时间/最大距离/霰弹锥形：用户 2026-12-08 裁定（见 docs/待裁定问题.md、ADR 0007）
+# 子弹：水晶弹即时命中（hitscan），不生成任何实体。
+# 霰弹：照搬工匠弩龙息弹药——60° 锥形、8 格、对范围内所有敌人造成伤害（无弹丸概念）。
 # 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）。
 
 meta:
-  data-version: 2
+  data-version: 3
   player-max-health: 20.0
   default-pistol: block19
   knife-damage: 10.0
   reload-ammo: infinite
   hitscan: true
-  max-range: 64            # 草案未规定，待裁定 Q06
+  max-range: 72              # 用户裁定：72 格（48 格地图对角 > 64）
 
 weapons:
 
@@ -33,6 +35,8 @@ weapons:
     fire-mode: SEMI
     suppressed: false
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   agent_db5:
     name: "Agent-db5"
@@ -49,13 +53,15 @@ weapons:
     fire-mode: SEMI
     suppressed: true
     range-preset: MID
+    hit-shape: RAY
+    scope: NONE
 
   hoglin:
     name: "Hoglin"
     category: PISTOL
     price: 400
     damage: 20
-    headshot: 1.0          # 草案标"-"，即无爆头加成
+    headshot: 1.0
     magazine: 2
     reload: 20
     reload-mode: MAGAZINE
@@ -65,6 +71,10 @@ weapons:
     fire-mode: SEMI
     suppressed: false
     range-preset: SHOTGUN
+    hit-shape: CONE
+    cone-angle-degrees: 60
+    cone-range: 8
+    scope: NONE
 
   piggod:
     name: "Piggod"
@@ -77,10 +87,12 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 1.0
     switch-ticks: 10
-    fire-interval: 2       # 射速 600
+    fire-interval: 2
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   phantom:
     name: "Phantom"
@@ -97,6 +109,8 @@ weapons:
     fire-mode: SEMI
     suppressed: false
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   # ---------------- 冲锋枪（音效：烈焰人受伤） ----------------
   vindicator:
@@ -110,10 +124,12 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 1.0
     switch-ticks: 0
-    fire-interval: 1       # 射速 1200
+    fire-interval: 1
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   him416c:
     name: "Him-416c"
@@ -130,6 +146,8 @@ weapons:
     fire-mode: AUTO
     suppressed: false
     range-preset: MID
+    hit-shape: RAY
+    scope: NONE
 
   pillager90:
     name: "Pillager-90"
@@ -146,6 +164,8 @@ weapons:
     fire-mode: AUTO
     suppressed: false
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   minec10:
     name: "Minec-10"
@@ -162,6 +182,8 @@ weapons:
     fire-mode: AUTO
     suppressed: true
     range-preset: NEAR
+    hit-shape: RAY
+    scope: NONE
 
   # ---------------- 突击步枪（音效：爆炸） ----------------
   sculk:
@@ -175,10 +197,12 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.8
     switch-ticks: 16
-    fire-interval: 3       # 射速 400
+    fire-interval: 3
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
 
   furnance:
     name: "Furnance"
@@ -191,12 +215,14 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.8
     switch-ticks: 16
-    fire-interval: 2       # 射速 600
+    fire-interval: 2
     fire-mode: BURST
     burst-count: 3
     burst-cooldown: 8
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
 
   creeper47:
     name: "Creeper-47"
@@ -213,6 +239,8 @@ weapons:
     fire-mode: AUTO
     suppressed: false
     range-preset: MID
+    hit-shape: RAY
+    scope: NONE
 
   kravager:
     name: "Kravager"
@@ -225,27 +253,31 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.9
     switch-ticks: 10
-    fire-interval: 20      # 草案写"射速60"=1 发/秒；疑似 600 的笔误，待裁定 Q08
+    fire-interval: 2        # 用户裁定：600 RPM（草案"60"为笔误）
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
 
   # ---------------- 轻机枪（音效：爆炸） ----------------
   nether:
     name: "Nether"
     category: LMG
     price: 2000
-    damage: 5
+    damage: 6             # 用户裁定：6 伤、FAR 衰减
     headshot: 1.5
     magazine: 200
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.5
-    switch-ticks: 16       # 草案未标注，暂定 16
-    fire-interval: 3       # 射速 400
+    switch-ticks: 20      # 用户裁定：机枪 20t
+    fire-interval: 3
     fire-mode: AUTO
     suppressed: false
-    range-preset: MID
+    range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
 
   quartz191:
     name: "Quartz-191"
@@ -257,11 +289,13 @@ weapons:
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.7
-    switch-ticks: 16       # 草案未标注，暂定 16
+    switch-ticks: 20      # 用户裁定：机枪 20t
     fire-interval: 3
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
 
   # ---------------- 狙击步枪（音效：爆炸 + 命中叠加 breeze.jump） ----------------
   bridgekeeper:
@@ -274,11 +308,13 @@ weapons:
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.6
-    switch-ticks: 16       # 草案未标注，暂定 16
+    switch-ticks: 20      # 用户裁定：狙击 20t
     fire-interval: 10
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: FAKE
 
   illusioner700:
     name: "Illusioner-700"
@@ -290,11 +326,13 @@ weapons:
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.5
-    switch-ticks: 16       # 草案未标注，暂定 16
+    switch-ticks: 20      # 用户裁定：狙击 20t
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: FAKE
 
   fortune:
     name: "Fortune"
@@ -306,11 +344,13 @@ weapons:
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.5
-    switch-ticks: 16       # 草案未标注，暂定 16
+    switch-ticks: 20      # 用户裁定：狙击 20t
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: MID
+    hit-shape: RAY
+    scope: FAKE
 
   awither:
     name: "A-Wither"
@@ -322,13 +362,15 @@ weapons:
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.5
-    switch-ticks: 16       # 草案未标注，暂定 16
+    switch-ticks: 24      # 用户裁定：AW 24t
     fire-interval: 20
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
+    hit-shape: RAY
+    scope: SPYGLASS     # 用户裁定：仅 A-Wither 用真望远镜（按住开镜、松开开火）
 
-  # ---------------- 霰弹枪（音效：末影龙受伤；无爆头；8 格硬切断） ----------------
+  # ---------------- 霰弹枪（音效：末影龙受伤；60° 锥形；8 格；无爆头） ----------------
   magma1014:
     name: "Magma-1014"
     category: SHOTGUN
@@ -339,11 +381,15 @@ weapons:
     reload: 8              # 逐发装填：按一次 F 花 8 tick 装 1 发
     reload-mode: SHELL
     move-speed: 0.8
-    switch-ticks: 10       # 草案未标注，暂定 10
+    switch-ticks: 10      # 用户裁定：霰弹 10t
     fire-interval: 16
     fire-mode: SEMI
     suppressed: false
     range-preset: SHOTGUN
+    hit-shape: CONE
+    cone-angle-degrees: 60
+    cone-range: 8
+    scope: NONE
 
   evoker8:
     name: "Evoker-8"
@@ -355,20 +401,24 @@ weapons:
     reload: 20
     reload-mode: MAGAZINE
     move-speed: 0.8
-    switch-ticks: 10       # 草案未标注，暂定 10
-    fire-interval: 4       # 射速 300
+    switch-ticks: 10      # 用户裁定：霰弹 10t
+    fire-interval: 4
     fire-mode: AUTO
     suppressed: false
     range-preset: SHOTGUN
+    hit-shape: CONE
+    cone-angle-degrees: 60
+    cone-range: 8
+    scope: NONE
 
-# ---------------- 投掷物（严格按草案） ----------------
+# ---------------- 投掷物 ----------------
 grenades:
   smoke:
     name: "烟"
     price: 200
     fuse-ticks: 60
     radius: 6.0
-    duration-ticks: 300        # 草案未写持续，暂定 15s，待裁定
+    duration-ticks: 300        # 用户裁定：15 秒
     bounce: true
   flash:
     name: "闪"
@@ -391,8 +441,11 @@ grenades:
     trigger: CONTACT
     radius: 4.0
     bounce: false
+    effect: INSTANT_DAMAGE   # 用户裁定：不接管，用原版瞬间伤害 I（6 点）
+    amplifier: 0
+    apply-interval-ticks: 20
 
-# ---------------- 装备（严格按草案） ----------------
+# ---------------- 装备 ----------------
 equipment:
   armor_1:
     name: "防弹衣 I"

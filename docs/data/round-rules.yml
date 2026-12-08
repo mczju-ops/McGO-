@@ -1,45 +1,48 @@
-# McGO 回合与规则参数（与 docs/design/02、07、05 同步）
+# McGO 回合与规则参数（与 docs/design/02、05、07 同步）
 # 时间单位：秒（加载时换算为 tick，1s = 20t）；经济单位：局内金币。
-# ★ 经济数值严格按草案；"待裁定"的建议项不要默认开启。
+# 本文件已包含 2026-12-08 用户裁定的全部数值。
 
 meta:
-  data-version: 2
+  data-version: 3
 
 modes:
   ffa:
     display-name: "个人死斗"
     min-players: 2
-    max-players: 16
+    max-players: 20
     time-limit-seconds: 600
     respawn-seconds: 3
     spawn-protection-ticks: 30
-    respawn-armor-amplifier: 2      # 吸收 III = +12（用户 2026-12-08 追加）
-    allow-grenades: false
+    respawn-armor-amplifier: 2      # 吸收 III = +12
+    allow-grenades: true
     loadout-free: true
   tdm:
     display-name: "团队死斗"
     min-players-per-team: 1
-    max-players-per-team: 8
+    max-players-per-team: 10
     time-limit-seconds: 600
     respawn-seconds: 3
     spawn-protection-ticks: 30
-    respawn-armor-amplifier: 2      # 同个人死斗
-    kill-limit: 0                   # 0 = 关闭
-    auto-balance: true
+    respawn-armor-amplifier: 2
+    kill-limit: 0
+    auto-balance: false             # 不要求平衡才能开始
     allow-grenades: true
     loadout-free: true
   defuse:
     display-name: "爆破"
     min-players-per-team: 1
-    max-players-per-team: 8
+    max-players-per-team: 10
     win-rounds-choices: [3, 5, 7, 9, 11, 13]
     win-rounds-default: 7
+    half-rounds: "win-rounds - 1"   # 每半场回合数
+    overtime-rounds: 1              # 双方各 win-rounds-1 胜时，1 局加时、攻防随机
     round-seconds-choices: [60, 75, 90, 105, 115, 135, 150, 180, 210, 240, 270, 300]
     round-seconds-default: 115
     buy-seconds: 20
     buy-after-live-seconds: 10
     round-end-seconds: 8
     half-swap-seconds: 15
+    overtime-prep-seconds: 15
     match-end-seconds: 15
     plant-ticks: 60
     defuse-ticks: 120
@@ -51,47 +54,73 @@ modes:
     allow-grenades: true
     allow-armor: true
     loadout-free: false
+    corpse-swap:
+      enabled: true
+      only-modes: [defuse]
+      slots: [1, 2]                 # 1=主武器 2=手枪；小刀/投掷物不可换
+      cooldown-ticks: 20
 
-# 经济：草案原值，不做封顶/连败补偿/下包奖励。
-# 这些建议见 docs/design/07 §1.6 与 docs/待裁定问题.md Q13~Q16，裁定前不要启用。
+# 经济：草案公式 + 封顶（用户裁定）
 economy:
   start-coins: 1000
+  max-coins: 12000
+  half-reset: true
   kill:
     base: 100
     per-round: 50
+    cap: 1000
   win:
     base: 1000
     per-round: 500
+    cap: 3000
   loss:
     base: 500
     per-round: 250
-  cap-enabled: false          # 待裁定 Q13
-  half-reset: false           # 待裁定 Q14
+    cap: 1500               # 为保持"输 < 赢"而设
+  plant:
+    base: 300
+    per-round: 300
+    cap: 1200
+  defuse:
+    base: 300
+    per-round: 300
+    cap: 1200
+  loss-streak: false
 
 go-coin:
   start: 5000
   per-match: 500
   win-bonus: 500
-  daily-first-win: 0          # 草案未写；待裁定 Q18
-  max: 999999                 # 仅显示/存储保护
+  daily-first-win: 0        # 不做
+  max: 0                    # 0 = 无上限
 
 chat:
   global-prefix: "!"
   rate-limit-per-second: 3
-  spectator-sees-team-chat: false
+  spectator-sees-all: true
 
 weapons:
   hitscan: true
-  max-range: 64               # 草案未规定，待裁定 Q06
+  max-range: 72
   falloff-file: "falloff.yml"
+  shotgun:
+    shape: CONE
+    cone-angle-degrees: 60
+    cone-range: 8
+    damage-all-in-cone: true
   trail-visible-to-others: false
   hit-particles: true
   armor:
-    absorption-1: 8           # 防弹衣 I = 吸收 II
-    absorption-2: 12          # 防弹衣 II = 吸收 III
+    absorption-1: 8
+    absorption-2: 12
+  scope:
+    awither: SPYGLASS       # 按住开镜、松开开火
+    others: FAKE            # 右键点按
+  resource-pack: false
 
 safety:
   boundary-cleanup-enabled: true
   boundary-cleanup-radius: 64
   boundary-cleanup-interval-seconds: 60
   state-ledger-enabled: true
+  corpse-cleanup: true

@@ -8,7 +8,7 @@
 
 meta:
   data-version: 1
-  max-range: 64          # 射线最大检测距离；草案未规定，待裁定 Q06
+  max-range: 72          # 用户裁定：72 格（48 格地图对角 > 64）
 
 presets:
 
@@ -16,23 +16,23 @@ presets:
   near:
     - { up-to: 8,   multiplier: 1.00 }
     - { up-to: 16,  multiplier: 0.70 }
-    - { up-to: 24,  multiplier: 0.70 }   # 16~24 格：草案只写了"16 格内 70%"与"24 格外 40%"，此段暂按 70%
-    - { up-to: 64,  multiplier: 0.40 }
+    - { up-to: 24,  multiplier: 0.70 }   # 16~24 格：Q07 裁定 70%
+    - { up-to: 72,  multiplier: 0.40 }
 
   # 中：16 格内 100%，32 格内 70%，32 格外 40%
   mid:
     - { up-to: 16,  multiplier: 1.00 }
     - { up-to: 32,  multiplier: 0.70 }
-    - { up-to: 64,  multiplier: 0.40 }
+    - { up-to: 72,  multiplier: 0.40 }
 
   # 远：20 格内 100%，32 格内 90%，48 格内 70%
   far:
     - { up-to: 20,  multiplier: 1.00 }
     - { up-to: 32,  multiplier: 0.90 }
     - { up-to: 48,  multiplier: 0.70 }
-    - { up-to: 64,  multiplier: 0.70 }   # 48 格以上：草案未写，暂按 70%，待裁定 Q07
+    - { up-to: 72,  multiplier: 0.70 }   # Q07 裁定：48 格以上仍 70%
 
-  # 霰弹：照搬工匠弩的龙息弹药——8 格内满伤，8 格外不造成伤害
+  # 霰弹：照搬工匠弩的龙息弹药——60° 锥形、8 格内对范围内所有敌人满伤，8 格外 0
   shotgun:
     - { up-to: 8,   multiplier: 1.00 }
-    - { up-to: 64,  multiplier: 0.00 }
+    - { up-to: 72,  multiplier: 0.00 }
