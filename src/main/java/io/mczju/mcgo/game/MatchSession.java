@@ -5,11 +5,13 @@ import com.github.mczjuops.mczjugamecore.game.GameState;
 import com.github.mczjuops.mczjugamecore.game.kit.hud.Sidebar;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.player.McGOPlayerData;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -18,6 +20,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -36,6 +40,9 @@ public final class MatchSession {
     private final McGORoom room;
     private final Map<UUID, TeamColor> teams = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
+    private final Map<UUID, Integer> kills = new HashMap<>();
+    private final Map<UUID, Integer> deaths = new HashMap<>();
+    private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Random random = new Random();
 
     private MatchPhase phase = MatchPhase.WAITING;
@@ -43,9 +50,10 @@ public final class MatchSession {
     private boolean transferSelecting;
     private int countdownSeconds = 10;
 
-    private Sidebar sidebar;
+    private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private BukkitTask countdownTask;
     private BukkitTask sidebarTask;
+    private BukkitTask matchEndTask;
 
     public MatchSession(McGOGame game, McGORoom room) {
         this.game = game;
@@ -70,6 +78,26 @@ public final class MatchSession {
 
     public boolean isFfa() {
         return "FFA".equalsIgnoreCase(mode());
+    }
+
+    public boolean isTdm() {
+        return "TDM".equalsIgnoreCase(mode());
+    }
+
+    public boolean isDefuse() {
+        return "DEFUSE".equalsIgnoreCase(mode());
+    }
+
+    public int killsOf(UUID uuid) {
+        return kills.getOrDefault(uuid, 0);
+    }
+
+    public int deathsOf(UUID uuid) {
+        return deaths.getOrDefault(uuid, 0);
+    }
+
+    public int teamKills(TeamColor team) {
+        return teamKills.getOrDefault(team, 0);
     }
 
     public UUID owner() {
@@ -173,6 +201,14 @@ public final class MatchSession {
             ));
         }
         updateSidebar();
+        if (isTdm() && matchEndTask == null) {
+            long ticks = 10L * 60L * 20L;
+            matchEndTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+                if (game.getState() == GameState.RUNNING) {
+                    MCZJUGameCore.getGameManager().endGame(game);
+                }
+            }, ticks);
+        }
     }
 
     public void stop() {
@@ -185,12 +221,17 @@ public final class MatchSession {
             sidebarTask.cancel();
             sidebarTask = null;
         }
-        if (sidebar != null) {
-            for (PlayerExt player : players()) {
-                sidebar.detach(player.player());
-            }
-            sidebar = null;
+        if (matchEndTask != null) {
+            matchEndTask.cancel();
+            matchEndTask = null;
         }
+        for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null) {
+                entry.getValue().detach(player);
+            }
+        }
+        sidebars.clear();
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null) {
             for (PlayerExt player : players()) {
@@ -214,8 +255,9 @@ public final class MatchSession {
             assignTeam(player.getUniqueId());
         }
         ensureSidebar();
-        if (sidebar != null) {
-            sidebar.attach(player.player());
+        Sidebar personal = sidebars.get(player.getUniqueId());
+        if (personal != null) {
+            personal.attach(player.player());
         }
         updateTab(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
@@ -234,8 +276,9 @@ public final class MatchSession {
         if (plugin != null && plugin.weaponService() != null && player.player().isOnline()) {
             plugin.weaponService().removeMcgoItems(player.player());
         }
-        if (sidebar != null) {
-            sidebar.detach(player.player());
+        Sidebar personal = sidebars.remove(player.getUniqueId());
+        if (personal != null) {
+            personal.detach(player.player());
         }
         if (owner != null && owner.equals(uuid)) {
             owner = players().stream()
@@ -381,15 +424,82 @@ public final class MatchSession {
     // ------------------------------------------------------------------
 
     private void ensureSidebar() {
-        if (sidebar != null) {
-            return;
-        }
-        sidebar = new Sidebar("mcgo_sidebar", "<gold><b>McGO！！！！！");
         for (PlayerExt player : players()) {
-            sidebar.attach(player.player());
+            UUID uuid = player.getUniqueId();
+            if (!sidebars.containsKey(uuid)) {
+                Sidebar created = new Sidebar("mcgo_" + uuid.toString().substring(0, 8),
+                        "<gold><b>McGO！！！！！");
+                created.attach(player.player());
+                sidebars.put(uuid, created);
+            }
         }
         if (sidebarTask == null) {
             sidebarTask = Bukkit.getScheduler().runTaskTimer(McGOPlugin.getInstance(), this::updateSidebar, 20L, 20L);
+        }
+    }
+
+    public void addKill(UUID killer, UUID victim) {
+        deaths.merge(victim, 1, Integer::sum);
+        McGOPlayerData victimData = dataOf(victim);
+        if (victimData != null) {
+            victimData.deaths++;
+            victimData.touch();
+        }
+        if (killer != null && !killer.equals(victim)) {
+            kills.merge(killer, 1, Integer::sum);
+            TeamColor team = teams.get(killer);
+            if (team != null) {
+                teamKills.merge(team, 1, Integer::sum);
+            }
+            McGOPlayerData killerData = dataOf(killer);
+            if (killerData != null) {
+                // 每日榜以 04:00 为界：减 4 小时再取日期。
+                String today = LocalDateTime.now().minusHours(4).toLocalDate().toString();
+                if (!today.equals(killerData.dailyDate)) {
+                    killerData.dailyDate = today;
+                    killerData.dailyKills = 0;
+                }
+                killerData.kills++;
+                killerData.dailyKills++;
+                killerData.touch();
+            }
+        }
+        updateSidebar();
+    }
+
+    public Location respawnLocation(Player player) {
+        if (room.waitLocation != null && room.waitLocation.getWorld() != null) {
+            return room.waitLocation;
+        }
+        return player.getWorld().getSpawnLocation();
+    }
+
+    public void prepareRespawn(Player player) {
+        Sidebar personal = sidebars.get(player.getUniqueId());
+        if (personal != null) {
+            personal.attach(player);
+        }
+        player.setHealth(20.0);
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        player.setAbsorptionAmount(8.0);
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
+            plugin.weaponService().removeMcgoItems(player);
+            plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+        }
+        player.sendActionBar(Component.text("已复活", NamedTextColor.GREEN));
+    }
+
+    private McGOPlayerData dataOf(UUID uuid) {
+        Player player = Bukkit.getPlayer(uuid);
+        if (player == null) {
+            return null;
+        }
+        try {
+            return new PlayerExt(player).getData(McGOPlayerData.class);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 
@@ -400,23 +510,32 @@ public final class MatchSession {
     }
 
     private void updateSidebar() {
-        if (sidebar == null) {
+        if (sidebars.isEmpty()) {
             return;
         }
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.text(modeName(), NamedTextColor.GOLD, TextDecoration.BOLD));
-        lines.add(Sidebar.divider());
-        lines.add(Component.text("阶段  " + phaseName(), NamedTextColor.GRAY));
-        if (isFfa()) {
-            lines.add(Component.text("在线  " + players().size(), NamedTextColor.WHITE));
-        } else {
-            lines.add(Component.text("红 " + teamCount(TeamColor.RED)
-                    + "   蓝 " + teamCount(TeamColor.BLUE), NamedTextColor.WHITE));
+        for (PlayerExt player : players()) {
+            Sidebar personal = sidebars.get(player.getUniqueId());
+            if (personal == null) {
+                continue;
+            }
+            UUID uuid = player.getUniqueId();
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.text(modeName(), NamedTextColor.GOLD, TextDecoration.BOLD));
+            lines.add(Sidebar.divider());
+            lines.add(Component.text("阶段  " + phaseName(), NamedTextColor.GRAY));
+            if (isFfa()) {
+                lines.add(Component.text("击杀 " + killsOf(uuid) + " · 第 1", NamedTextColor.WHITE));
+                lines.add(Component.text("死亡 " + deathsOf(uuid) + "  ·  在线 " + players().size(),
+                        NamedTextColor.GRAY));
+            } else {
+                lines.add(Component.text("击杀 " + killsOf(uuid) + "   死亡 " + deathsOf(uuid),
+                        NamedTextColor.WHITE));
+                lines.add(Component.text("红 " + teamKills(TeamColor.RED) + "  ·  蓝 " + teamKills(TeamColor.BLUE),
+                        NamedTextColor.GRAY));
+            }
+            lines.add(Component.text("房主  " + ownerName(), NamedTextColor.DARK_GRAY));
+            personal.update(lines);
         }
-        lines.add(Component.text("房主  " + ownerName(), NamedTextColor.GRAY));
-        lines.add(Sidebar.divider());
-        lines.add(Component.text("mcgo", NamedTextColor.DARK_GRAY));
-        sidebar.update(lines);
     }
 
     private String modeName() {

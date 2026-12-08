@@ -9,6 +9,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.game.DeathService;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
 import io.mczju.mcgo.player.McGOPlayerData;
@@ -82,6 +83,7 @@ public final class McGOPlugin extends JavaPlugin {
         }
 
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
+        getServer().getPluginManager().registerEvents(new DeathService(this), this);
         registerCommands();
 
         getLogger().info("McGO 已启用（游戏 ID=" + McGOGame.ID + "）");

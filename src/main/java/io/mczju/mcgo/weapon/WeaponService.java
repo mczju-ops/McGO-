@@ -66,6 +66,14 @@ public final class WeaponService implements Listener {
         return items;
     }
 
+    public java.util.UUID lastDamager(Player victim) {
+        return damageService.lastDamager(victim);
+    }
+
+    public void clearDamager(Player victim) {
+        damageService.clear(victim);
+    }
+
     public WeaponCatalog catalog() {
         return catalog;
     }
@@ -128,7 +136,6 @@ public final class WeaponService implements Listener {
         if (spec != null && spec.isSpyglassScope()) {
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
             if (event.getTicksHeldFor() < 10) {
-                player.sendActionBar(Component.text("开镜不足 10t，已收镜", NamedTextColor.RED));
                 return;
             }
             tryFire(player, stack, spec);
@@ -337,7 +344,7 @@ public final class WeaponService implements Listener {
                 boolean headshot = isHeadshot(living, entityHit.getHitPosition());
                 double damage = CombatMath.damage(spec.damage(),
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
-                damageService.apply(living, damage);
+                damageService.apply(living, damage, player.getUniqueId());
                 hitParticles(living, headshot, false);
                 hitSound(living, headshot);
                 tracer(eye, direction, distance);
@@ -374,7 +381,7 @@ public final class WeaponService implements Listener {
                 continue;
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
-            damageService.apply(living, damage);
+            damageService.apply(living, damage, player.getUniqueId());
             hitParticles(living, false, true);
             if (hitCount == 0) {
                 hitSound(living, false);
@@ -422,7 +429,8 @@ public final class WeaponService implements Listener {
     private void hitParticles(LivingEntity entity, boolean headshot, boolean shotgun) {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
         if (shotgun) {
-            entity.getWorld().spawnParticle(Particle.DRAGON_BREATH, location, 12, 0.3, 0.3, 0.3, (Float) 0.0f);
+            entity.getWorld().spawnParticle(Particle.DUST, location, 12, 0.3, 0.3, 0.3,
+                    new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
         } else {
             entity.getWorld().spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2,
                     Material.IRON_BLOCK.createBlockData());
@@ -467,7 +475,8 @@ public final class WeaponService implements Listener {
             Vector directionAt = new Location(player.getWorld(), 0, 0, 0, yaw, pitch).getDirection();
             double distance = 0.6 + random.nextDouble() * Math.max(0.1, range - 0.6);
             Location point = eye.clone().add(directionAt.multiply(distance));
-            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, point, 1, 0, 0, 0, (Float) 0.0f);
+            player.getWorld().spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
+                    new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
         }
     }
 
