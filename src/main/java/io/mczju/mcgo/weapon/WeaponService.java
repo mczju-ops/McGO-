@@ -239,8 +239,8 @@ public final class WeaponService implements Listener {
                 lastShotAt.put(uuid, now);
                 fireOnce(player, current, spec);
             }
-        // 第一次检查放在武器间隔处（至少 2t），避免把第一、二发之间拉长。
-        }, Math.max(2L, spec.fireInterval()), 1L);
+        // 第一次检查放在武器间隔处；1t 枪按 1t，不为了点射额外延后。
+        }, Math.max(1L, spec.fireInterval()), 1L);
         autoTasks.put(uuid, task);
     }
 
