@@ -168,9 +168,9 @@ weapons:
     sound-once-per-press: true
   reload: { key: F }
   scope:
-    awither: { mode: SPYGLASS, fire: RELEASE }
+    awither: { mode: SPYGLASS, fire: RELEASE, min-ticks: 10 }
     bridgekeeper: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
-    illusioner700: { mode: SPYGLASS, fire: RELEASE }
+    illusioner700: { mode: SPYGLASS, fire: RELEASE, min-ticks: 10 }
     fortune: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
   trails:
     default: CRIT               # 箭矢拖尾/玩家重击粒子

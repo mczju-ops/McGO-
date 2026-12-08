@@ -33,9 +33,11 @@ public final class McgoWaitStrategy extends DefaultGameWaitStrategy {
         if (session != null) {
             session.onJoin(player);
         }
-        if (session != null && session.isFfa() && game.getState() == GameState.WAITING) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (session != null && session.isFfa() && game.getState() == GameState.WAITING
+                && plugin != null && plugin.isEnabled()) {
             // 不能在本 tick 直接 startGame（MGC 还在 join 流程里），下一 tick 再开。
-            Bukkit.getScheduler().runTask(McGOPlugin.getInstance(), () -> {
+            Bukkit.getScheduler().runTask(plugin, () -> {
                 if (game.getState() == GameState.WAITING) {
                     startGame();
                 }

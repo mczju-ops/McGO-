@@ -10,7 +10,7 @@
 # 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）。
 
 meta:
-  data-version: 3
+  data-version: 4
   player-max-health: 20.0
   default-pistol: block19
   knife-damage: 10.0
@@ -369,7 +369,7 @@ weapons:
     suppressed: false
     range-preset: FAR
     hit-shape: RAY
-    scope: SPYGLASS     # 用户裁定：仅 A-Wither 用真望远镜（按住开镜、松开开火）
+    scope: SPYGLASS     # 用户裁定：A-Wither/Illusioner-700 真望远镜（按住≥10t、松开开火）
 
   # ---------------- 霰弹枪（音效：末影龙受伤；60° 锥形；8 格；无爆头） ----------------
   magma1014:

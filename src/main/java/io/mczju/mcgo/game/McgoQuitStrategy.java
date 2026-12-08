@@ -1,0 +1,36 @@
+package io.mczju.mcgo.game;
+
+import com.github.mczjuops.mczjugamecore.player.PlayerExt;
+import com.github.mczjuops.mczjugamecore.player.strategy.PlayerQuitReason;
+import com.github.mczjuops.mczjugamecore.player.strategy.impl.DefaultPlayerQuitStrategy;
+import io.mczju.mcgo.McGOPlugin;
+
+/**
+ * 退出/掉线统一清理：先摘掉 McGO 物品与会话状态，再交给 MGC 默认策略。
+ *
+ * <p>不清理会出现在"带枪出房间"的问题；只删自己的 PDC 物品，不碰大厅道具。
+ */
+public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
+
+    private final McGOGame mcgoGame;
+
+    public McgoQuitStrategy(McGOGame game) {
+        super(game);
+        this.mcgoGame = game;
+    }
+
+    @Override
+    public void onPlayerQuit(PlayerExt player, PlayerQuitReason reason) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.isEnabled()) {
+            if (plugin.weaponService() != null && player.player().isOnline()) {
+                plugin.weaponService().removeMcgoItems(player.player());
+            }
+            MatchSession session = mcgoGame.session();
+            if (session != null) {
+                session.onLeave(player);
+            }
+        }
+        super.onPlayerQuit(player, reason);
+    }
+}

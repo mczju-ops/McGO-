@@ -127,6 +127,10 @@ public final class WeaponService implements Listener {
         WeaponSpec spec = spec(stack);
         if (spec != null && spec.isSpyglassScope()) {
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
+            if (event.getTicksHeldFor() < 10) {
+                player.sendActionBar(Component.text("开镜不足 10t，已收镜", NamedTextColor.RED));
+                return;
+            }
             tryFire(player, stack, spec);
         }
     }
@@ -150,11 +154,14 @@ public final class WeaponService implements Listener {
     public void onHeld(PlayerItemHeldEvent event) {
         stopReload(event.getPlayer());
         bursting.remove(event.getPlayer().getUniqueId());
-        scoped.remove(event.getPlayer().getUniqueId());
+        if (scoped.remove(event.getPlayer().getUniqueId())) {
+            event.getPlayer().clearActiveItem();
+        }
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        removeMcgoItems(event.getPlayer());
         cleanup(event.getPlayer());
     }
 
@@ -180,6 +187,9 @@ public final class WeaponService implements Listener {
         lastShotAt.put(uuid, now);
 
         if (spec.isBurst() && spec.burstCount() > 1) {
+            if (!plugin.isEnabled()) {
+                return;
+            }
             bursting.add(uuid);
             for (int i = 0; i < spec.burstCount(); i++) {
                 long delay = i * 2L;
@@ -226,6 +236,9 @@ public final class WeaponService implements Listener {
             player.sendActionBar(Component.text("弹药已满", NamedTextColor.GRAY));
             return;
         }
+        if (!plugin.isEnabled()) {
+            return;
+        }
         player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.6f, 1.0f);
         player.sendActionBar(Component.text("换弹中…", NamedTextColor.YELLOW));
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -250,6 +263,21 @@ public final class WeaponService implements Listener {
         BukkitTask task = reloadTasks.remove(player.getUniqueId());
         if (task != null) {
             task.cancel();
+        }
+    }
+
+    /** 只删自己 PDC 标记的枪/刀，不碰 MGC 大厅物品。 */
+    public void removeMcgoItems(Player player) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (items.isWeapon(stack) || items.isKnife(stack)) {
+                inventory.setItem(slot, null);
+            }
+        }
+        ItemStack offhand = inventory.getItemInOffHand();
+        if (items.isWeapon(offhand) || items.isKnife(offhand)) {
+            inventory.setItemInOffHand(null);
         }
     }
 
@@ -394,7 +422,7 @@ public final class WeaponService implements Listener {
     private void hitParticles(LivingEntity entity, boolean headshot, boolean shotgun) {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
         if (shotgun) {
-            entity.getWorld().spawnParticle(Particle.DRAGON_BREATH, location, 12, 0.3, 0.3, 0.3, 0);
+            entity.getWorld().spawnParticle(Particle.DRAGON_BREATH, location, 12, 0.3, 0.3, 0.3, (Float) 0.0f);
         } else {
             entity.getWorld().spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2,
                     Material.IRON_BLOCK.createBlockData());
@@ -419,6 +447,8 @@ public final class WeaponService implements Listener {
     /** 命中：非爆头 breeze.jump；爆头再叠加 arrow.hit_player。 */
     private void hitSound(LivingEntity victim, boolean headshot) {
         Location location = victim.getLocation();
+        // 命中基础音：玩家重击 + breeze.jump 叠加；爆头再叠 arrow.hit_player。
+        location.getWorld().playSound(location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
         location.getWorld().playSound(location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
         if (headshot) {
             location.getWorld().playSound(location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
@@ -437,7 +467,7 @@ public final class WeaponService implements Listener {
             Vector directionAt = new Location(player.getWorld(), 0, 0, 0, yaw, pitch).getDirection();
             double distance = 0.6 + random.nextDouble() * Math.max(0.1, range - 0.6);
             Location point = eye.clone().add(directionAt.multiply(distance));
-            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, point, 1, 0, 0, 0, 0);
+            player.getWorld().spawnParticle(Particle.DRAGON_BREATH, point, 1, 0, 0, 0, (Float) 0.0f);
         }
     }
 

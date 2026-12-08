@@ -91,6 +91,11 @@ public final class McGOPlugin extends JavaPlugin {
     public void onDisable() {
         // onDisable 期间 isEnabled() 已经是 false，这里不能再用它做守卫；
         // 只做"保存数据"这种安全动作，清场放在对局回调里。
+        if (weaponService != null) {
+            for (Player player : getServer().getOnlinePlayers()) {
+                weaponService.removeMcgoItems(player);
+            }
+        }
         try {
             MCZJUGameCore.getPlayerDataManager().saveAllPlayerData();
         } catch (Throwable t) {

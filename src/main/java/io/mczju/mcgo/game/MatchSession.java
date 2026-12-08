@@ -191,6 +191,14 @@ public final class MatchSession {
             }
             sidebar = null;
         }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.weaponService() != null) {
+            for (PlayerExt player : players()) {
+                if (player.player().isOnline()) {
+                    plugin.weaponService().removeMcgoItems(player.player());
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -212,6 +220,7 @@ public final class MatchSession {
         updateTab(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
+            plugin.weaponService().removeMcgoItems(player.player());
             plugin.weaponService().items().giveDefaultLoadout(player.player(), plugin.weapons());
         }
         updateSidebar();
@@ -221,6 +230,10 @@ public final class MatchSession {
         UUID uuid = player.getUniqueId();
         teams.remove(uuid);
         ready.remove(uuid);
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.weaponService() != null && player.player().isOnline()) {
+            plugin.weaponService().removeMcgoItems(player.player());
+        }
         if (sidebar != null) {
             sidebar.detach(player.player());
         }
@@ -232,12 +245,15 @@ public final class MatchSession {
                     .orElse(null);
         }
         if (isFfa() && game.getState() == GameState.RUNNING && players().isEmpty()) {
-            // 延迟一拍：让 MGC 先把离开流程走完，避免在自己的 leave 回调里结束对局。
-            Bukkit.getScheduler().runTask(McGOPlugin.getInstance(), () -> {
-                if (game.getState() == GameState.RUNNING && game.getPlayers().isEmpty()) {
-                    MCZJUGameCore.getGameManager().endGame(game);
-                }
-            });
+            McGOPlugin current = McGOPlugin.getInstance();
+            if (current != null && current.isEnabled()) {
+                // 延迟一拍：让 MGC 先把离开流程走完，避免在自己的 leave 回调里结束对局。
+                Bukkit.getScheduler().runTask(current, () -> {
+                    if (game.getState() == GameState.RUNNING && game.getPlayers().isEmpty()) {
+                        MCZJUGameCore.getGameManager().endGame(game);
+                    }
+                });
+            }
         }
         updateSidebar();
     }

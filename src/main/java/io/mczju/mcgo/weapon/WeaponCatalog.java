@@ -5,6 +5,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -101,13 +106,45 @@ public final class WeaponCatalog {
 
     private File copyIfMissing(JavaPlugin plugin, String resourcePath) {
         File file = new File(plugin.getDataFolder(), resourcePath);
+        int bundledVersion = bundledVersion(plugin, resourcePath);
+        int existingVersion = file.exists()
+                ? YamlConfiguration.loadConfiguration(file).getInt("meta.data-version", 0)
+                : 0;
+
         if (!file.exists()) {
             plugin.saveResource(resourcePath, false);
+            plugin.getLogger().info("已释放数据文件 " + resourcePath + "（v" + bundledVersion + "）");
+        } else if (bundledVersion > existingVersion) {
+            try {
+                Files.copy(file.toPath(), file.toPath().resolveSibling(
+                        file.getName() + ".bak-" + System.currentTimeMillis()));
+            } catch (IOException e) {
+                plugin.getLogger().warning("备份 " + resourcePath + " 失败：" + e);
+            }
+            plugin.saveResource(resourcePath, true);
+            plugin.getLogger().info("数据文件已更新 " + resourcePath
+                    + "（v" + existingVersion + " -> v" + bundledVersion + "）");
+        } else if (bundledVersion < existingVersion) {
+            plugin.getLogger().warning("本地数据文件 " + resourcePath + " 版本 v" + existingVersion
+                    + " 高于 jar 内 v" + bundledVersion + "，保留本地文件");
         }
+
         if (!file.exists()) {
             throw new IllegalStateException("缺少资源 " + resourcePath);
         }
         return file;
+    }
+
+    private int bundledVersion(JavaPlugin plugin, String resourcePath) {
+        try (InputStream in = plugin.getResource(resourcePath)) {
+            if (in == null) {
+                return 0;
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(in, StandardCharsets.UTF_8)).getInt("meta.data-version", 0);
+        } catch (IOException e) {
+            return 0;
+        }
     }
 
     public WeaponSpec weapon(String id) {
