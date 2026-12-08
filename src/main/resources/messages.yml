@@ -1,0 +1,8 @@
+# McGO 文案（M0 最小集；后续按 docs/design/08 扩展）
+prefix: "<gray>[<gold>McGO</gold>]</gray> "
+game-name: "<gold>McGO！！！！！</gold>"
+no-permission: "<red>你没有权限执行这个命令。"
+reload-success: "<green>配置已重新加载。"
+reload-failed: "<red>配置加载失败，请查看控制台。"
+rooms-empty: "<yellow>当前没有可用房间。"
+room-not-found: "<red>找不到房间：<white><room></white>"

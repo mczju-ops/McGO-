@@ -1,0 +1,13 @@
+name: McGO
+main: io.mczju.mcgo.McGOPlugin
+version: '${project.version}'
+api-version: '26.2'
+depend: [MCZJUGameCore]
+softdepend: [MCZJUItemCreator]
+authors: [_YamatoMaya_]
+description: "MC版CS · 来一把纯粹的瞄准"
+permissions:
+  mcgo.play:
+    default: true
+  mcgo.admin:
+    default: op

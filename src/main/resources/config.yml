@@ -1,0 +1,12 @@
+# McGO 主配置（M0 最小集；后续按 docs/data/round-rules.yml 扩展）
+rooms:
+  default-count: 3
+lobby:
+  world: lobby
+  spawn:
+    x: 0
+    y: 65
+    z: 0
+    yaw: 0
+    pitch: 0
+debug: false

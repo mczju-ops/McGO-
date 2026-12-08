@@ -1,0 +1,40 @@
+package io.mczju.mcgo.game;
+
+import com.github.mczjuops.mczjugamecore.game.room.JsonGameRoom;
+import com.github.mczjuops.mczjugamecore.game.room.PlayerSelectable;
+import org.bukkit.Location;
+
+/**
+ * McGO 房间参数。
+ *
+ * <p>字段必须是 {@code public} 且非 {@code final/static/transient}（MGC 用 Gson + 反射读写）；
+ * 类型只支持 Boolean/String/Location/Integer/Long/Float/Double。
+ * 地图与房间一一绑定，玩家侧设置界面不可选图。
+ */
+@PlayerSelectable
+public final class McGORoom extends JsonGameRoom {
+
+    /** 模式：FFA / TDM / DEFUSE。 */
+    public String mode = "TDM";
+
+    /** 绑定地图 id（对应 maps/&lt;id&gt;.yml）。 */
+    public String mapId = "dust";
+
+    /** 爆破获胜局数：5~9，可为偶数。 */
+    public Long winRounds = 7L;
+
+    /** 每回合秒数。 */
+    public Long roundSeconds = 115L;
+
+    /** 每队人数上限（1~10）。 */
+    public Long teamCap = 5L;
+
+    /** 新玩家是否自动补人少队（不要求平衡才能开始）。 */
+    public Boolean autoBalance = true;
+
+    /** 等待区出生点。 */
+    public Location waitLocation;
+
+    /** 对局结束/中止的回程点。 */
+    public Location returnLocation;
+}
