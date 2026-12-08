@@ -38,6 +38,11 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>
+            <resource>
+                <directory>docs/data</directory>
+                <targetPath>data</targetPath>
+                <filtering>false</filtering>
+            </resource>
         </resources>
     </build>
 

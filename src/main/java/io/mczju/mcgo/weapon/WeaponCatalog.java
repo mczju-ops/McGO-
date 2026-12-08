@@ -1,0 +1,143 @@
+package io.mczju.mcgo.weapon;
+
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 读取 jar 内 {@code data/weapons.yml} + {@code data/falloff.yml}，解析成不可变快照。
+ *
+ * <p>缺文件/缺字段直接抛异常，让启动阶段就炸出来，避免运行到一半才发现数值缺失。
+ */
+public final class WeaponCatalog {
+
+    private final Map<String, WeaponSpec> weapons = new LinkedHashMap<>();
+    private final Map<String, FalloffProfile> falloffs = new LinkedHashMap<>();
+    private double maxRange = 72.0;
+    private double knifeDamage = 10.0;
+    private String defaultPistol = "block19";
+
+    public WeaponCatalog(JavaPlugin plugin) {
+        reload(plugin);
+    }
+
+    public void reload(JavaPlugin plugin) {
+        File weaponsFile = copyIfMissing(plugin, "data/weapons.yml");
+        File falloffFile = copyIfMissing(plugin, "data/falloff.yml");
+        YamlConfiguration weaponsYaml = YamlConfiguration.loadConfiguration(weaponsFile);
+        YamlConfiguration falloffYaml = YamlConfiguration.loadConfiguration(falloffFile);
+
+        double loadedMax = weaponsYaml.getDouble("meta.max-range",
+                falloffYaml.getDouble("meta.max-range", 72.0));
+        this.maxRange = loadedMax;
+        this.knifeDamage = weaponsYaml.getDouble("meta.knife-damage", 10.0);
+        this.defaultPistol = weaponsYaml.getString("meta.default-pistol", "block19");
+
+        ConfigurationSection presets = falloffYaml.getConfigurationSection("presets");
+        if (presets == null) {
+            throw new IllegalStateException("falloff.yml 缺少 presets");
+        }
+        Map<String, FalloffProfile> loadedFalloffs = new LinkedHashMap<>();
+        for (String key : presets.getKeys(false)) {
+            loadedFalloffs.put(key.toLowerCase(Locale.ROOT), FalloffProfile.of(presets.getList(key)));
+        }
+
+        ConfigurationSection section = weaponsYaml.getConfigurationSection("weapons");
+        if (section == null) {
+            throw new IllegalStateException("weapons.yml 缺少 weapons");
+        }
+        Map<String, WeaponSpec> loadedWeapons = new LinkedHashMap<>();
+        for (String id : section.getKeys(false)) {
+            ConfigurationSection w = section.getConfigurationSection(id);
+            if (w == null) {
+                continue;
+            }
+            WeaponSpec spec = new WeaponSpec(
+                    id,
+                    w.getString("name", id),
+                    w.getString("category", "PISTOL"),
+                    w.getInt("price", 0),
+                    w.getDouble("damage"),
+                    w.getDouble("headshot", 1.0),
+                    w.getInt("magazine", 1),
+                    w.getInt("reload", 0),
+                    w.getString("reload-mode", "MAGAZINE"),
+                    w.getDouble("move-speed", 1.0),
+                    w.getInt("switch-ticks", 0),
+                    w.getInt("fire-interval", 10),
+                    w.getString("fire-mode", "SEMI"),
+                    w.getBoolean("suppressed", false),
+                    w.getString("range-preset", "MID"),
+                    w.getString("hit-shape", "RAY"),
+                    w.getDouble("cone-angle-degrees", 60.0),
+                    w.getDouble("cone-range", 8.0),
+                    w.getString("scope", "NONE"),
+                    w.getInt("burst-count", 0),
+                    w.getInt("burst-cooldown", 0)
+            );
+            if (spec.damage() <= 0) {
+                throw new IllegalStateException("武器 " + id + " 的 damage 必须 > 0");
+            }
+            if (!loadedFalloffs.containsKey(spec.rangePreset().toLowerCase(Locale.ROOT))) {
+                throw new IllegalStateException("武器 " + id + " 引用了不存在的 falloff: " + spec.rangePreset());
+            }
+            loadedWeapons.put(id, spec);
+        }
+        if (loadedWeapons.isEmpty()) {
+            throw new IllegalStateException("weapons.yml 没有解析出任何武器");
+        }
+
+        this.weapons.clear();
+        this.weapons.putAll(loadedWeapons);
+        this.falloffs.clear();
+        this.falloffs.putAll(loadedFalloffs);
+    }
+
+    private File copyIfMissing(JavaPlugin plugin, String resourcePath) {
+        File file = new File(plugin.getDataFolder(), resourcePath);
+        if (!file.exists()) {
+            plugin.saveResource(resourcePath, false);
+        }
+        if (!file.exists()) {
+            throw new IllegalStateException("缺少资源 " + resourcePath);
+        }
+        return file;
+    }
+
+    public WeaponSpec weapon(String id) {
+        return weapons.get(id);
+    }
+
+    public Collection<WeaponSpec> weapons() {
+        return weapons.values();
+    }
+
+    public FalloffProfile falloff(String preset) {
+        if (preset == null) {
+            return null;
+        }
+        return falloffs.get(preset.toLowerCase(Locale.ROOT));
+    }
+
+    public double maxRange() {
+        return maxRange;
+    }
+
+    public double knifeDamage() {
+        return knifeDamage;
+    }
+
+    public String defaultPistol() {
+        return defaultPistol;
+    }
+
+    public int size() {
+        return weapons.size();
+    }
+}

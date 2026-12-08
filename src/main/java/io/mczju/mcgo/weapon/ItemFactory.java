@@ -1,0 +1,138 @@
+package io.mczju.mcgo.weapon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.CrossbowMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 枪械/小刀的 ItemStack 构建与 PDC 读写；M2 只用原版物品 + PDC，不依赖资源包。 */
+public final class ItemFactory {
+
+    private final NamespacedKey weaponKey;
+    private final NamespacedKey ammoKey;
+    private final NamespacedKey knifeKey;
+
+    public ItemFactory(JavaPlugin plugin) {
+        this.weaponKey = new NamespacedKey(plugin, "weapon");
+        this.ammoKey = new NamespacedKey(plugin, "ammo");
+        this.knifeKey = new NamespacedKey(plugin, "knife");
+    }
+
+    public ItemStack createWeapon(WeaponSpec spec, int ammo, boolean scoped) {
+        ItemStack stack = new ItemStack(spec.isSpyglassScope() ? Material.SPYGLASS : Material.CROSSBOW);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text(spec.name(), NamedTextColor.GOLD, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, spec.id());
+        meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, Math.max(0, ammo));
+        meta.setCustomModelData(1000 + Math.abs(spec.id().hashCode() % 100));
+        stack.setItemMeta(meta);
+        applyScopeTexture(stack, spec, scoped);
+        updateLore(stack, spec, ammo, scoped);
+        return stack;
+    }
+
+    public ItemStack createKnife() {
+        ItemStack stack = new ItemStack(Material.IRON_SWORD);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text("小刀", NamedTextColor.WHITE, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
+        meta.setCustomModelData(1100);
+        meta.lore(List.of(Component.text("左键挥刀", NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false)));
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    public boolean isWeapon(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer().has(weaponKey, PersistentDataType.STRING);
+    }
+
+    public boolean isKnife(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer().has(knifeKey, PersistentDataType.BYTE);
+    }
+
+    public String weaponId(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta().getPersistentDataContainer().get(weaponKey, PersistentDataType.STRING);
+    }
+
+    public int ammo(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return 0;
+        }
+        return stack.getItemMeta().getPersistentDataContainer()
+                .getOrDefault(ammoKey, PersistentDataType.INTEGER, 0);
+    }
+
+    public void setAmmo(ItemStack stack, int ammo) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, Math.max(0, ammo));
+        stack.setItemMeta(meta);
+    }
+
+    public void updateLore(ItemStack stack, WeaponSpec spec, int ammo, boolean scoped) {
+        ItemMeta meta = stack.getItemMeta();
+        List<Component> lore = new ArrayList<>();
+        lore.add(Component.text("伤害  " + trim(spec.damage())
+                + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
+                NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text("弹药  " + ammo + " / " + spec.magazine(), NamedTextColor.WHITE)
+                .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text("射速  " + spec.fireInterval() + "t  ·  射程 " + spec.rangePreset(),
+                NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text(spec.isFakeScope()
+                        ? (scoped ? "已开镜  ·  右键开火" : "左键开镜  ·  右键开火")
+                        : (spec.isSpyglassScope() ? "按住右键开镜  ·  松手开火" : "右键开火  ·  F 换弹"),
+                NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+        meta.lore(lore);
+        stack.setItemMeta(meta);
+    }
+
+    public void applyScopeTexture(ItemStack stack, WeaponSpec spec, boolean scoped) {
+        if (!spec.isFakeScope()) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta instanceof CrossbowMeta crossbow) {
+            if (scoped) {
+                crossbow.setChargedProjectiles(List.of(new ItemStack(Material.ARROW)));
+            } else {
+                crossbow.setChargedProjectiles(List.of());
+            }
+            stack.setItemMeta(crossbow);
+        }
+    }
+
+    public void giveDefaultLoadout(Player player, WeaponCatalog catalog) {
+        WeaponSpec pistol = catalog.weapon(catalog.defaultPistol());
+        if (pistol == null) {
+            return;
+        }
+        player.getInventory().setItem(0, createWeapon(pistol, pistol.magazine(), false));
+        player.getInventory().setItem(2, createKnife());
+    }
+
+    private String trim(double value) {
+        return value == Math.floor(value) ? String.valueOf((int) value) : String.format("%.1f", value);
+    }
+}

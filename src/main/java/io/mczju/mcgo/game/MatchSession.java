@@ -210,6 +210,10 @@ public final class MatchSession {
             sidebar.attach(player.player());
         }
         updateTab(player);
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
+            plugin.weaponService().items().giveDefaultLoadout(player.player(), plugin.weapons());
+        }
         updateSidebar();
     }
 

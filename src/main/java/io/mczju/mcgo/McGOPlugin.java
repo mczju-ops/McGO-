@@ -6,11 +6,16 @@ import com.github.mczjuops.mczjugamecore.game.room.AbstractGameRoom;
 import com.github.mczjuops.mczjugamecore.game.room.GameRoomManager;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
 import io.mczju.mcgo.player.McGOPlayerData;
+import io.mczju.mcgo.weapon.ItemFactory;
+import io.mczju.mcgo.weapon.WeaponCatalog;
+import io.mczju.mcgo.weapon.WeaponService;
+import io.mczju.mcgo.weapon.WeaponSpec;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
 import io.mczju.mcgo.ui.RoomSettingsMenu;
@@ -36,6 +41,8 @@ public final class McGOPlugin extends JavaPlugin {
 
     private ConfigManager configManager;
     private Messages messages;
+    private WeaponCatalog weaponCatalog;
+    private WeaponService weaponService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -54,6 +61,15 @@ public final class McGOPlugin extends JavaPlugin {
             messages.load();
         } catch (Throwable t) {
             getLogger().severe("加载配置失败：" + t);
+        }
+
+        try {
+            this.weaponCatalog = new WeaponCatalog(this);
+            this.weaponService = new WeaponService(this, weaponCatalog, new ItemFactory(this));
+            getServer().getPluginManager().registerEvents(weaponService, this);
+            getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
+        } catch (Throwable t) {
+            getLogger().severe("加载武器数据失败，射击不可用：" + t);
         }
 
         try {
@@ -166,6 +182,24 @@ public final class McGOPlugin extends JavaPlugin {
             commands.register(
                     Commands.literal("mcgoop")
                             .requires(source -> source.getSender().hasPermission("mcgo.admin"))
+                            .then(Commands.literal("give")
+                                    .then(Commands.argument("weapon", StringArgumentType.word())
+                                            .executes(context -> {
+                                                Player player = player(context.getSource().getSender());
+                                                if (player == null) {
+                                                    return Command.SINGLE_SUCCESS;
+                                                }
+                                                String id = StringArgumentType.getString(context, "weapon");
+                                                WeaponSpec spec = weaponCatalog == null ? null : weaponCatalog.weapon(id);
+                                                if (spec == null) {
+                                                    player.sendMessage(Component.text("未知武器：" + id));
+                                                    return Command.SINGLE_SUCCESS;
+                                                }
+                                                player.getInventory().addItem(
+                                                        weaponService.items().createWeapon(spec, spec.magazine(), false));
+                                                player.sendMessage(Component.text("已获得 " + spec.name()));
+                                                return Command.SINGLE_SUCCESS;
+                                            })))
                             .then(Commands.literal("reload").executes(context -> {
                                 CommandSender sender = context.getSource().getSender();
                                 try {
@@ -217,5 +251,13 @@ public final class McGOPlugin extends JavaPlugin {
 
     public Messages messages() {
         return messages;
+    }
+
+    public WeaponCatalog weapons() {
+        return weaponCatalog;
+    }
+
+    public WeaponService weaponService() {
+        return weaponService;
     }
 }
