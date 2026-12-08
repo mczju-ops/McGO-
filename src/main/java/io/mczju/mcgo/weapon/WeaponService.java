@@ -57,11 +57,7 @@ public final class WeaponService implements Listener {
     private final Set<UUID> scoped = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
-    private final Map<UUID, Integer> autoAmmo = new HashMap<>();
-    private final Map<UUID, Integer> autoSlot = new HashMap<>();
-    private final Map<UUID, Integer> autoLastTick = new HashMap<>();
-    private final Map<UUID, Long> autoLastUse = new HashMap<>();
-    private final Set<UUID> autoConfirmed = new HashSet<>();
+    private final Map<UUID, Long> autoStartedAt = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -125,13 +121,12 @@ public final class WeaponService implements Listener {
             return;
         }
 
+        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
         if (spec.isAuto()) {
-            // AUTO 需要真正进入 using 状态，isHandRaised 才能保持；不能 deny block/item。
-            event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
+            // 回滚到最初版本：保留 using 状态，靠 300ms 宽限 + PlayerStopUsingItemEvent 收尾。
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
             startAuto(player, stack, spec);
         } else {
-            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
             tryFire(player, stack, spec);
         }
@@ -207,26 +202,15 @@ public final class WeaponService implements Listener {
     private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
         if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
-            long now = System.currentTimeMillis();
-            Long previous = autoLastUse.put(uuid, now);
-            if (previous != null && now - previous <= 500L) {
-                autoConfirmed.add(uuid);
-            }
             return;
         }
-        int ammo = items.ammo(stack);
-        if (ammo <= 0) {
+        if (items.ammo(stack) <= 0) {
             playEmpty(player);
             return;
         }
-        // 连发期间弹药放运行时 map，不改主手物品；否则 setItemInMainHand 会清掉 using 状态，
-        // 客户端下一次 use 包才重新开始，射速会被锁在 ~4 发/秒。
-        autoAmmo.put(uuid, ammo);
-        autoSlot.put(uuid, player.getInventory().getHeldItemSlot());
-        autoLastTick.put(uuid, Bukkit.getCurrentTick());
-        autoLastUse.put(uuid, System.currentTimeMillis());
-        autoConfirmed.remove(uuid);
-        fireAutoOnce(player, spec);
+        tryFire(player, stack, spec);
+        long startedAt = System.currentTimeMillis();
+        autoStartedAt.put(uuid, startedAt);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline() || player.isDead()) {
                 stopAuto(uuid);
@@ -237,80 +221,36 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            long nowMs = System.currentTimeMillis();
-            Long lastUse = autoLastUse.get(uuid);
-            if (lastUse == null || nowMs - lastUse > 500L) {
+            if (System.currentTimeMillis() - startedAt > 300 && !player.isHandRaised()) {
                 stopAuto(uuid);
-                return;
-            }
-            if (player.isHandRaised()) {
-                autoConfirmed.add(uuid);
-            }
-            if (!autoConfirmed.contains(uuid)) {
                 return;
             }
             if (player.hasActiveItem()) {
                 player.setActiveItemRemainingTime(72000);
             }
-            int remaining = autoAmmo.getOrDefault(uuid, 0);
-            if (remaining <= 0) {
+            if (items.ammo(current) <= 0) {
                 playEmpty(player);
                 stopAuto(uuid);
                 return;
             }
-            int nowTick = Bukkit.getCurrentTick();
-            int lastTick = autoLastTick.getOrDefault(uuid, nowTick);
-            if (nowTick - lastTick >= Math.max(1, spec.fireInterval())) {
-                fireAutoOnce(player, spec);
+            long now = System.currentTimeMillis();
+            long interval = Math.max(1, spec.fireInterval()) * 50L;
+            Long last = lastShotAt.get(uuid);
+            if (last == null || now - last >= interval) {
+                lastShotAt.put(uuid, now);
+                fireOnce(player, current, spec);
             }
-        }, Math.max(1L, spec.fireInterval()), 1L);
+        }, 1L, 1L);
         autoTasks.put(uuid, task);
     }
 
-    /** 连发专用：只扣运行时弹药，不碰主手物品，保住 using 状态。 */
-    private void fireAutoOnce(Player player, WeaponSpec spec) {
-        UUID uuid = player.getUniqueId();
-        int remaining = autoAmmo.getOrDefault(uuid, 0);
-        if (remaining <= 0) {
-            playEmpty(player);
-            stopAuto(uuid);
-            return;
-        }
-        autoAmmo.put(uuid, remaining - 1);
-        autoLastTick.put(uuid, Bukkit.getCurrentTick());
-        player.sendActionBar(Component.text("弹药  " + (remaining - 1) + " / " + spec.magazine(),
-                remaining - 1 <= 2 ? NamedTextColor.RED : NamedTextColor.WHITE));
-        shoot(player, spec);
-        recoil(player, spec);
-    }
     private void stopAuto(UUID uuid) {
         BukkitTask task = autoTasks.remove(uuid);
         if (task != null) {
             task.cancel();
         }
-        Integer ammo = autoAmmo.remove(uuid);
-        Integer slot = autoSlot.remove(uuid);
-        autoLastTick.remove(uuid);
-        autoLastUse.remove(uuid);
-        autoConfirmed.remove(uuid);
-        if (ammo == null || slot == null) {
-            return;
-        }
-        Player player = Bukkit.getPlayer(uuid);
-        if (player == null) {
-            return;
-        }
-        ItemStack item = player.getInventory().getItem(slot);
-        if (items.isWeapon(item)) {
-            items.setAmmo(item, ammo);
-            WeaponSpec spec = spec(item);
-            if (spec != null) {
-                items.updateLore(item, spec, ammo, scoped.contains(uuid));
-            }
-            player.getInventory().setItem(slot, item);
-        }
+        autoStartedAt.remove(uuid);
     }
-
     private void tryFire(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
         if (reloadTasks.containsKey(uuid)) {
