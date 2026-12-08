@@ -1,21 +1,25 @@
 # McGO 回合与规则参数（与 docs/design/02、05、07 同步）
 # 时间单位：秒（加载时换算为 tick，1s = 20t）；经济单位：局内金币。
-# 本文件已包含 2026-12-08 用户裁定的全部数值。
+# 已包含 2026-12-08 两批裁定（Q01~Q34 + 追加 28 条）。
 
 meta:
-  data-version: 3
+  data-version: 4
 
 modes:
   ffa:
     display-name: "个人死斗"
-    min-players: 2
+    min-players: 1
     max-players: 20
-    time-limit-seconds: 600
+    instant-start: true             # 进去就能玩，无准备/倒计时
+    time-limit-seconds: 0           # 0 = 无时限
     respawn-seconds: 3
     spawn-protection-ticks: 30
-    respawn-armor-amplifier: 2      # 吸收 III = +12
+    respawn-armor-amplifier: 2
     allow-grenades: true
     loadout-free: true
+    friendly-fire: false
+    corpse: false                   # 死亡不生成任何展示实体
+    daily-leaderboard: true         # 独立排行榜，每天重置
   tdm:
     display-name: "团队死斗"
     min-players-per-team: 1
@@ -25,21 +29,24 @@ modes:
     spawn-protection-ticks: 30
     respawn-armor-amplifier: 2
     kill-limit: 0
-    auto-balance: false             # 不要求平衡才能开始
+    auto-balance: false
     allow-grenades: true
     loadout-free: true
+    friendly-fire: false
+    corpse: false
   defuse:
     display-name: "爆破"
     min-players-per-team: 1
     max-players-per-team: 10
-    win-rounds-choices: [3, 5, 7, 9, 11, 13]
+    win-rounds-choices: [5, 6, 7, 8, 9]   # 胜场数可为偶数；总回合 = 2×胜场-1（必为奇数）
     win-rounds-default: 7
-    half-rounds: "win-rounds - 1"   # 每半场回合数
-    overtime-rounds: 1              # 双方各 win-rounds-1 胜时，1 局加时、攻防随机
+    half-rounds: "win-rounds - 1"
+    overtime-rounds: 1
     round-seconds-choices: [60, 75, 90, 105, 115, 135, 150, 180, 210, 240, 270, 300]
     round-seconds-default: 115
     buy-seconds: 20
-    buy-after-live-seconds: 10
+    buy-area-only: true             # 仅准备区内可买/退
+    force-teleport-at-live: true    # PREP 结束强制传送到战斗区
     round-end-seconds: 8
     half-swap-seconds: 15
     overtime-prep-seconds: 15
@@ -47,28 +54,54 @@ modes:
     plant-ticks: 60
     defuse-ticks: 120
     bomb-fuse-ticks: 800
-    bomb-return-seconds: 10
     bomb-damage-radius: 12
     bomb-damage-center: 40
     bomb-damage-edge: 5
     allow-grenades: true
     allow-armor: true
     loadout-free: false
-    corpse-swap:
+    friendly-fire: true             # 仅爆破开启友伤
+    team-armor: true                # 染色皮革甲（无护甲值）
+    death-behavior: WAITING_AREA    # 死亡立刻回等待区，不观战、不留原地
+    soul-bomb:
+      slot: 5                       # 第 5 格（index 4）
+      placeholder-item: "mcgo:bomb_slot"
+      corpse-holds-bomb: true
+      swap-key: LEFT_CLICK
+      give-to-teammate: true
+      defenders-can-obtain: false
+    corpse:
       enabled: true
-      only-modes: [defuse]
-      slots: [1, 2]                 # 1=主武器 2=手枪；小刀/投掷物不可换
+      mode: DEFUSE_ONLY
+      display-weapon: false         # 不生成武器展示实体，只用头颅名称
+      name-source: [PRIMARY, SECONDARY, "空手"]
+      swap-key: LEFT_CLICK
       cooldown-ticks: 20
+    bomb-beep:
+      # 距爆炸剩余秒数 → 间隔 tick
+      phases:
+        - { remaining-above: 20, interval-ticks: 20 }
+        - { remaining-above: 10, interval-ticks: 15 }
+        - { remaining-above: 8,  interval-ticks: 10 }
+        - { remaining-above: 6,  interval-ticks: 8 }
+        - { remaining-above: 4,  interval-ticks: 6 }
+        - { remaining-above: 2,  interval-ticks: 4 }
+        - { remaining-above: 0,  interval-ticks: 2 }
+      sound: "minecraft:entity.arrow.hit_player"
+      explosion-sound: "minecraft:entity.ender_dragon.death"
+      bossbar: true
+      defuse-progress-in-actionbar: true
 
-# 经济：草案公式 + 封顶（用户裁定）
+# 经济：草案公式 + 2026-12-08 追加封顶
 economy:
   start-coins: 1000
   max-coins: 12000
   half-reset: true
+  reset-reward-round-at-half: true   # 半场重置“奖励累计回合数”
   kill:
     base: 100
     per-round: 50
-    cap: 1000
+    cap: 300
   win:
     base: 1000
     per-round: 500
@@ -76,27 +109,35 @@ economy:
   loss:
     base: 500
     per-round: 250
-    cap: 1500               # 为保持"输 < 赢"而设
+    cap: 1500
   plant:
     base: 300
     per-round: 300
-    cap: 1200
+    cap: 1500
   defuse:
     base: 300
     per-round: 300
-    cap: 1200
+    cap: 1500
   loss-streak: false
+  refund:
+    only-in-prep: true
+    only-in-buy-area: true
+    key: RIGHT_CLICK
+    same-name-item: true
+  duplicate-slot-purchase: false      # 同栏位重复购买禁止，必须先退款
 
 go-coin:
   start: 5000
   per-match: 500
   win-bonus: 500
-  daily-first-win: 0        # 不做
-  max: 0                    # 0 = 无上限
+  daily-first-win: 0
+  max: 0
+  quit-no-reward: true
 
 chat:
   global-prefix: "!"
   rate-limit-per-second: 3
+  spectator-can-send: false           # 主动观战不能发消息
   spectator-sees-all: true
 
 weapons:
@@ -108,15 +149,43 @@ weapons:
     cone-angle-degrees: 60
     cone-range: 8
     damage-all-in-cone: true
-  trail-visible-to-others: false
-  hit-particles: true
+  tracer:
+    origin-offset: { forward: 0.25, down: 0.18 }   # 射线下移，避免挡视线
+    visible-to-others: false
+  empty-magazine:
+    auto-reload: false
+    sound: "minecraft:block.anvil.land"
+    sound-once-per-press: true
+  reload: { key: F }
+  scope:
+    awither: { mode: SPYGLASS, fire: RELEASE }
+    bridgekeeper: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
+    illusioner700: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
+    fortune: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
+  hit-particles:
+    body: DEFAULT_OR_SKIN       # 铁块破碎 / 已购买命中特效
+    head-extra: "minecraft:raid_omen"   # 参考 MI 游侠爆头粒子，12 颗
+    crystal-trail: true
   armor:
     absorption-1: 8
     absorption-2: 12
-  scope:
-    awither: SPYGLASS       # 按住开镜、松开开火
-    others: FAKE            # 右键点按
-  resource-pack: false
+  team-armor:
+    enabled: true
+    type: LEATHER
+    armor-value: 0
+    dye: { red: "RED", blue: "BLUE" }
+
+grenades:
+  bounce:
+    tangential: 0.8
+    normal: 0.5
+    stop-speed: 0.12          # 低于此速度直接静止
+  friendly-fire: true         # 毒气/雷伤害所有玩家
+  smoke-duration-seconds: 15
+  gas:
+    effect: INSTANT_DAMAGE
+    amplifier: 0
+    apply-interval-ticks: 20
 
 safety:
   boundary-cleanup-enabled: true

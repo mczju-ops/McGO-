@@ -49,5 +49,6 @@
 | `research/03-paper262-capabilities.md` | Paper 26.2 能力核查：FOV/开镜、抖动、伤害、粒子、聊天、计分板 |
 | `research/04-anomaly-gun-system.md` | AnomalyContainment 已实机验证的枪械系统（本项目的直接前身） |
 | `research/05-web-scope-recoil-cs-rules.md` | 外部方案与 CS2 规则基线 |
+| `research/06-cs-map-sources.md` | CS 经典地图的 Minecraft 存档来源与可用性 |
 
 > 调研稿是**过程证据**，可能过时；与 `design/` 冲突时以 `design/` 为准。
