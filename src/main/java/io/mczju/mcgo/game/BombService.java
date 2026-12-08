@@ -1,7 +1,8 @@
 package io.mczju.mcgo.game;
 
 import io.mczju.mcgo.McGOPlugin;
-import io.mczju.mcgo.weapon.ItemFactory;
+import io.mczju.mczjuitemcreator.builder.ItemBuilder;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -34,15 +35,20 @@ public final class BombService implements Listener {
     private final McGOPlugin plugin;
     private final NamespacedKey bombKey;
     private final NamespacedKey placeholderKey;
+    private final NamespacedKey kitKey;
 
     private UUID bombEntity;
     private BukkitTask plantTask;
     private BukkitTask defuseTask;
+    private BukkitTask bombTimerTask;
+    private BossBar bossBar;
+    private int bombTicks;
 
     public BombService(McGOPlugin plugin) {
         this.plugin = plugin;
         this.bombKey = new NamespacedKey(plugin, "bomb_item");
         this.placeholderKey = new NamespacedKey(plugin, "bomb_placeholder");
+        this.kitKey = new NamespacedKey(plugin, "defuse_kit");
     }
 
     // ------------------------------------------------------------------
@@ -71,8 +77,11 @@ public final class BombService implements Listener {
         for (var player : session.players()) {
             if (session.teamOf(player.getUniqueId()) != attackers) {
                 ItemStack slot = player.player().getInventory().getItem(4);
-                if (isBomb(slot) || isPlaceholder(slot)) {
+                if (isBomb(slot) || isPlaceholder(slot) || isKit(slot)) {
                     player.player().getInventory().setItem(4, null);
+                }
+                if (session.hasKit(player.getUniqueId())) {
+                    player.player().getInventory().setItem(4, kitItem());
                 }
             }
         }
@@ -82,9 +91,15 @@ public final class BombService implements Listener {
     }
 
     public ItemStack bombItem() {
-        ItemStack stack = new ItemStack(Material.TNT);
+        ItemStack stack;
+        try {
+            stack = ItemBuilder.of(Material.CLOCK).itemModel(Material.TNT).build();
+        } catch (Throwable ignored) {
+            stack = new ItemStack(Material.CLOCK);
+        }
         var meta = stack.getItemMeta();
         meta.displayName(Component.text("C4 炸弹", NamedTextColor.RED));
+        meta.setCustomModelData(1200);
         meta.getPersistentDataContainer().set(bombKey, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
         return stack;
@@ -98,6 +113,22 @@ public final class BombService implements Listener {
         meta.getPersistentDataContainer().set(placeholderKey, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    public ItemStack kitItem() {
+        ItemStack stack = new ItemStack(Material.SHEARS);
+        var meta = stack.getItemMeta();
+        meta.displayName(Component.text("拆弹器", NamedTextColor.GREEN));
+        meta.setUnbreakable(true);
+        meta.lore(List.of(Component.text("拆弹时间 6s → 3s（本回合）", NamedTextColor.GRAY)));
+        meta.getPersistentDataContainer().set(kitKey, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    public boolean isKit(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer().has(kitKey, PersistentDataType.BYTE);
     }
 
     public boolean isBomb(ItemStack stack) {
@@ -148,6 +179,7 @@ public final class BombService implements Listener {
             bombEntity = tnt.getUniqueId();
             session.setBombPlanted(true);
             session.awardPlant(player.getUniqueId());
+            startBombTimer(session);
             for (var p : session.players()) {
                 p.player().sendMessage(Component.text("炸弹已安放！", NamedTextColor.RED));
             }
@@ -179,7 +211,7 @@ public final class BombService implements Listener {
             session.setBombPlanted(false);
             session.awardDefuse(player.getUniqueId());
             session.endRound(session.attackTeam().opposite());
-        }, 120L);
+        }, session.hasKit(player.getUniqueId()) ? 60L : 120L);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -220,6 +252,7 @@ public final class BombService implements Listener {
             defuseTask.cancel();
             defuseTask = null;
         }
+        stopBombTimer();
         if (bombEntity != null) {
             var entity = Bukkit.getEntity(bombEntity);
             if (entity != null) {
@@ -231,10 +264,57 @@ public final class BombService implements Listener {
             session.setBombPlanted(false);
             for (var player : session.players()) {
                 ItemStack slot = player.player().getInventory().getItem(4);
-                if (isBomb(slot) || isPlaceholder(slot)) {
+                if (isBomb(slot) || isPlaceholder(slot) || isKit(slot)) {
                     player.player().getInventory().setItem(4, null);
                 }
             }
+        }
+    }
+
+    private void startBombTimer(MatchSession session) {
+        stopBombTimer();
+        bombTicks = 800;
+        bossBar = BossBar.bossBar(Component.text("炸弹  40s", NamedTextColor.RED),
+                1.0f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
+        for (var p : session.players()) {
+            p.player().showBossBar(bossBar);
+        }
+        bombTimerTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (bombTicks <= 0) {
+                stopBombTimer();
+                return;
+            }
+            bombTicks--;
+            if (bossBar != null) {
+                float progress = Math.max(0f, bombTicks / 800f);
+                bossBar.progress(progress);
+                if (bombTicks % 5 == 0) {
+                    bossBar.name(Component.text("炸弹  " + (bombTicks / 20) + "s", NamedTextColor.RED));
+                }
+            }
+            boolean beep = (bombTicks > 400 && bombTicks % 20 == 0)
+                    || (bombTicks > 200 && bombTicks % 10 == 0)
+                    || (bombTicks <= 200 && bombTicks % 5 == 0);
+            if (beep) {
+                for (var p : session.players()) {
+                    p.player().playSound(p.player().getLocation(),
+                            Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f,
+                            bombTicks < 200 ? 1.6f : 1.0f);
+                }
+            }
+        }, 1L, 1L);
+    }
+
+    private void stopBombTimer() {
+        if (bombTimerTask != null) {
+            bombTimerTask.cancel();
+            bombTimerTask = null;
+        }
+        if (bossBar != null) {
+            for (var p : Bukkit.getOnlinePlayers()) {
+                p.hideBossBar(bossBar);
+            }
+            bossBar = null;
         }
     }
 

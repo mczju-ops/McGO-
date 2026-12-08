@@ -43,6 +43,7 @@ public final class MatchSession {
     private final Map<UUID, Integer> kills = new HashMap<>();
     private final Map<UUID, Integer> deaths = new HashMap<>();
     private final Map<UUID, Integer> money = new HashMap<>();
+    private final java.util.Set<UUID> kits = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Random random = new Random();
 
@@ -120,6 +121,18 @@ public final class MatchSession {
 
     public int teamKills(TeamColor team) {
         return teamKills.getOrDefault(team, 0);
+    }
+
+    public boolean hasKit(UUID uuid) {
+        return kits.contains(uuid);
+    }
+
+    public void giveKit(UUID uuid) {
+        kits.add(uuid);
+    }
+
+    public void removeKit(UUID uuid) {
+        kits.remove(uuid);
     }
 
     public int moneyOf(UUID uuid) {
@@ -341,6 +354,9 @@ public final class MatchSession {
             McGOPlugin plugin = McGOPlugin.getInstance();
             if (plugin != null && plugin.bombService() != null) {
                 plugin.bombService().prepareRound(this);
+                for (PlayerExt p : players()) {
+                    io.mczju.mcgo.ui.BuyMenu.open(p.player(), game, "PISTOL");
+                }
             }
         }, 1L);
         updateSidebar();
@@ -415,6 +431,7 @@ public final class MatchSession {
             blueWins++;
         }
         awardRoundEconomy(winner);
+        kits.clear();
         for (PlayerExt player : players()) {
             player.player().showTitle(Title.title(
                     Component.text(winner.displayName() + " 获胜", winner.color(), TextDecoration.BOLD),
@@ -426,21 +443,38 @@ public final class MatchSession {
         int totalRounds = totalRounds();
         if (redWins >= winRounds() || blueWins >= winRounds() || roundNumber >= totalRounds) {
             phase = MatchPhase.ENDED;
+            TeamColor matchWinner = redWins >= blueWins ? TeamColor.RED : TeamColor.BLUE;
+            Component title = Component.text(matchWinner.displayName() + " 获胜",
+                    matchWinner.color(), TextDecoration.BOLD);
+            for (PlayerExt player : players()) {
+                player.player().showTitle(Title.title(title, Component.text("对局结束", NamedTextColor.GRAY),
+                        Title.Times.times(Duration.ZERO, Duration.ofSeconds(2), Duration.ofMillis(500))));
+                player.player().sendMessage(Component.text("对局结束：" + matchWinner.displayName() + " 获胜！",
+                        matchWinner.color()));
+            }
             Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(),
-                    () -> MCZJUGameCore.getGameManager().endGame(game), 60L);
+                    () -> MCZJUGameCore.getGameManager().endGame(game), 8L * 20L);
             return;
         }
         roundTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+            // 半场只交换攻防，不交换队伍；红/蓝仍是同一批人。
             if (!halfSwapped && roundNumber == winRounds() - 1) {
                 halfSwapped = true;
                 attackTeam = attackTeam.opposite();
                 resetHalfEconomy();
+                for (PlayerExt player : players()) {
+                    player.player().showTitle(Title.title(
+                            Component.text("攻防互换", NamedTextColor.GOLD, TextDecoration.BOLD),
+                            Component.text(attackTeam.displayName() + " 进攻 · "
+                                    + attackTeam.opposite().displayName() + " 防守", NamedTextColor.GRAY),
+                            Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))));
+                }
+                updateSidebar();
             }
             roundNumber++;
             beginPrep();
-        }, 8L * 20L);
+        }, 3L * 20L);
     }
-
     private int winRounds() {
         long value = room.winRounds == null ? 7L : room.winRounds;
         return (int) Math.max(5L, Math.min(9L, value));
@@ -500,7 +534,7 @@ public final class MatchSession {
             owner = player.getUniqueId();
             player.player().sendMessage(Component.text("你成为了房主。", NamedTextColor.GOLD));
         }
-        if (!isFfa() && phase == MatchPhase.LIVE) {
+        if (!isFfa() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
             assignTeam(player.getUniqueId());
         }
         if (isDefuse()) {
@@ -587,7 +621,7 @@ public final class MatchSession {
     }
 
     public void assignTeam(UUID uuid) {
-        if (isFfa()) {
+        if (isFfa() || teams.containsKey(uuid)) {
             return;
         }
         if (teamCount(TeamColor.RED) <= teamCount(TeamColor.BLUE)) {

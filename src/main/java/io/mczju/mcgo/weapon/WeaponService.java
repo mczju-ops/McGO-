@@ -26,6 +26,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -185,6 +186,21 @@ public final class WeaponService implements Listener {
             // AUTO 的 using 状态只用于判断按住，不能真的把弩箭射出去。
             stopAuto(player.getUniqueId());
             event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onMelee(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player attacker)
+                || !items.isKnife(attacker.getInventory().getItemInMainHand())) {
+            return;
+        }
+        if (event.getEntity() instanceof LivingEntity victim) {
+            if (!canDamage(attacker, victim)) {
+                event.setCancelled(true);
+                return;
+            }
+            event.setDamage(10.0);
         }
     }
 

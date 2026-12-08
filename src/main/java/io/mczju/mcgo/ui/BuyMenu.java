@@ -22,7 +22,7 @@ import java.util.List;
 /** 爆破购买界面：54 格，PREP 限时，左键买/右键退同名，同栏位禁止重复。 */
 public final class BuyMenu {
 
-    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG"};
+    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG", "EQUIPMENT"};
 
     private BuyMenu() {
     }
@@ -43,6 +43,7 @@ public final class BuyMenu {
                 Component.text("购买 · 金币 " + session.moneyOf(player.getUniqueId()),
                         NamedTextColor.GOLD, TextDecoration.BOLD));
         holder.setInventory(inventory);
+        holder.category(selected);
         for (int slot = 0; slot < 54; slot++) {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
@@ -60,6 +61,16 @@ public final class BuyMenu {
         WeaponCatalog catalog = plugin.weapons();
         ItemFactory items = plugin.weaponService().items();
         int slot = 9;
+        if (selected.equals("EQUIPMENT")) {
+            boolean hasKit = session.hasKit(player.getUniqueId());
+            boolean defender = session.teamOf(player.getUniqueId()) != session.attackTeam();
+            holder.offers().put(9, "defuse_kit");
+            inventory.setItem(9, GuiItems.item(Material.SHEARS, "拆弹器", NamedTextColor.GREEN,
+                    "价格  300 金币（仅防守方）",
+                    "拆弹 6s → 3s，本回合有效",
+                    hasKit ? "已拥有（右键退款）" : (defender ? "左键购买" : "仅防守方可购买")));
+            slot = 10;
+        }
         for (WeaponSpec spec : catalog.weapons()) {
             if (slot > 44) {
                 break;
@@ -77,10 +88,12 @@ public final class BuyMenu {
                     owned ? "已拥有（右键退款）" : "左键购买"));
             slot++;
         }
-        inventory.setItem(45, GuiItems.button(Material.EMERALD, "当前装备", NamedTextColor.GREEN,
+        inventory.setItem(45, GuiItems.button(Material.EMERALD, "退款当前栏位", NamedTextColor.GREEN,
+                "退款当前分类里已购买的物品"));
+        inventory.setItem(49, GuiItems.button(Material.EMERALD, "当前装备", NamedTextColor.GREEN,
                 currentLine(player, items, 0, "主武器"),
-                currentLine(player, items, 1, "手枪")));
-        inventory.setItem(49, GuiItems.button(Material.BARRIER, "关闭", NamedTextColor.RED, "关闭购买界面"));
+                currentLine(player, items, 1, "手枪"),
+                "拆弹器  " + (session.hasKit(player.getUniqueId()) ? "有" : "无")));
         inventory.setItem(53, GuiItems.button(Material.BARRIER, "关闭", NamedTextColor.RED, "关闭购买界面"));
         player.openInventory(inventory);
     }
@@ -97,12 +110,20 @@ public final class BuyMenu {
             open(player, game, CATEGORIES[slot]);
             return;
         }
-        if (slot == 49 || slot == 53) {
+        if (slot == 45) {
+            refundCurrent(player, game, session, plugin, holder.category());
+            return;
+        }
+        if (slot == 53) {
             player.closeInventory();
             return;
         }
         String id = holder.offers().get(slot);
         if (id == null) {
+            return;
+        }
+        if (id.equals("defuse_kit")) {
+            handleKit(player, game, session, plugin, rightClick);
             return;
         }
         WeaponSpec spec = plugin.weapons().weapon(id);
@@ -148,6 +169,67 @@ public final class BuyMenu {
         player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.6f, 1.2f);
         player.sendMessage(Component.text("已购买 " + spec.name() + "。", NamedTextColor.GREEN));
         open(player, game, spec.category());
+    }
+
+    private static void handleKit(Player player, McGOGame game, MatchSession session,
+                                  McGOPlugin plugin, boolean rightClick) {
+        if (session.teamOf(player.getUniqueId()) == session.attackTeam()) {
+            player.sendMessage(Component.text("拆弹器仅防守方可购买。", NamedTextColor.RED));
+            return;
+        }
+        if (rightClick) {
+            if (!session.hasKit(player.getUniqueId())) {
+                player.sendMessage(Component.text("你还没有拆弹器。", NamedTextColor.RED));
+                return;
+            }
+            session.removeKit(player.getUniqueId());
+            player.getInventory().setItem(4, null);
+            session.addMoney(player.getUniqueId(), 300);
+            player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
+            open(player, game, "EQUIPMENT");
+            return;
+        }
+        if (session.hasKit(player.getUniqueId())) {
+            player.sendMessage(Component.text("已拥有拆弹器，右键可退款。", NamedTextColor.YELLOW));
+            return;
+        }
+        if (!session.spend(player.getUniqueId(), 300)) {
+            player.sendMessage(Component.text("金币不足。", NamedTextColor.RED));
+            return;
+        }
+        session.giveKit(player.getUniqueId());
+        player.getInventory().setItem(4, plugin.bombService().kitItem());
+        player.sendMessage(Component.text("已购买拆弹器（本回合拆弹 3s）。", NamedTextColor.GREEN));
+        open(player, game, "EQUIPMENT");
+    }
+
+    private static void refundCurrent(Player player, McGOGame game, MatchSession session,
+                                      McGOPlugin plugin, String category) {
+        if ("EQUIPMENT".equals(category)) {
+            if (session.hasKit(player.getUniqueId())) {
+                session.removeKit(player.getUniqueId());
+                player.getInventory().setItem(4, null);
+                session.addMoney(player.getUniqueId(), 300);
+                player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
+            } else {
+                player.sendMessage(Component.text("没有可退款的拆弹器。", NamedTextColor.RED));
+            }
+            open(player, game, "EQUIPMENT");
+            return;
+        }
+        int targetSlot = "PISTOL".equals(category) ? 1 : 0;
+        ItemStack stack = player.getInventory().getItem(targetSlot);
+        if (!plugin.weaponService().items().isWeapon(stack)) {
+            player.sendMessage(Component.text("当前栏位没有武器。", NamedTextColor.RED));
+            return;
+        }
+        String id = plugin.weaponService().items().weaponId(stack);
+        WeaponSpec spec = plugin.weapons().weapon(id);
+        player.getInventory().setItem(targetSlot, null);
+        int refund = spec == null ? 0 : spec.price();
+        session.addMoney(player.getUniqueId(), refund);
+        player.sendMessage(Component.text("已退款，返还 " + refund + " 金币。", NamedTextColor.GREEN));
+        open(player, game, category);
     }
 
     private static boolean owned(Player player, ItemFactory items, WeaponSpec spec) {

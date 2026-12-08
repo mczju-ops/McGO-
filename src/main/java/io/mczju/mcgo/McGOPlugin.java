@@ -19,6 +19,7 @@ import io.mczju.mcgo.weapon.ItemFactory;
 import io.mczju.mcgo.weapon.WeaponCatalog;
 import io.mczju.mcgo.weapon.WeaponService;
 import io.mczju.mcgo.weapon.WeaponSpec;
+import io.mczju.mcgo.ui.BuyHotkeyListener;
 import io.mczju.mcgo.ui.BuyMenu;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
@@ -92,6 +93,7 @@ public final class McGOPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
         getServer().getPluginManager().registerEvents(new DeathService(this), this);
+        getServer().getPluginManager().registerEvents(new BuyHotkeyListener(), this);
         registerCommands();
 
         getLogger().info("McGO 已启用（游戏 ID=" + McGOGame.ID + "）");

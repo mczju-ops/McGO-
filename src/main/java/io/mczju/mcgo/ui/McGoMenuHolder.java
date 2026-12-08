@@ -27,6 +27,7 @@ public final class McGoMenuHolder implements InventoryHolder {
 
     private Inventory inventory;
     private UUID selectedPlayer;
+    private String category;
 
     public McGoMenuHolder(Type type, McGOGame game, McGORoom room) {
         this.type = type;
@@ -52,6 +53,14 @@ public final class McGoMenuHolder implements InventoryHolder {
 
     public Map<Integer, String> offers() {
         return offers;
+    }
+
+    public String category() {
+        return category;
+    }
+
+    public void category(String category) {
+        this.category = category;
     }
 
     public UUID selectedPlayer() {

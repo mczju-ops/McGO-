@@ -12,6 +12,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import io.mczju.mczjuitemcreator.builder.ItemBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +31,7 @@ public final class ItemFactory {
     }
 
     public ItemStack createWeapon(WeaponSpec spec, int ammo, boolean scoped) {
-        ItemStack stack = new ItemStack(spec.isSpyglassScope() ? Material.SPYGLASS : Material.CROSSBOW);
+        ItemStack stack = spec.isSpyglassScope() ? spyglassWithCrossbowModel() : new ItemStack(Material.CROSSBOW);
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(Component.text(spec.name(), NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
@@ -46,6 +47,7 @@ public final class ItemFactory {
     public ItemStack createKnife() {
         ItemStack stack = new ItemStack(Material.IRON_SWORD);
         ItemMeta meta = stack.getItemMeta();
+        meta.setUnbreakable(true);
         meta.displayName(Component.text("小刀", NamedTextColor.WHITE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
@@ -54,6 +56,14 @@ public final class ItemFactory {
                 .decoration(TextDecoration.ITALIC, false)));
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    private ItemStack spyglassWithCrossbowModel() {
+        try {
+            return ItemBuilder.of(Material.SPYGLASS).itemModel(Material.CROSSBOW).build();
+        } catch (Throwable ignored) {
+            return new ItemStack(Material.SPYGLASS);
+        }
     }
 
     public boolean isWeapon(ItemStack stack) {
