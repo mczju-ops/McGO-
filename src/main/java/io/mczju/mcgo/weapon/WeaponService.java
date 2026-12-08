@@ -59,8 +59,7 @@ public final class WeaponService implements Listener {
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
     private final Map<UUID, Integer> autoAmmo = new HashMap<>();
     private final Map<UUID, Integer> autoSlot = new HashMap<>();
-    private final Map<UUID, Long> autoLastUse = new HashMap<>();
-    private final Set<UUID> autoConfirmed = new HashSet<>();
+    private final Map<UUID, Integer> autoLastTick = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -205,11 +204,6 @@ public final class WeaponService implements Listener {
     private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
         if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
-            long now = System.currentTimeMillis();
-            Long previous = autoLastUse.put(uuid, now);
-            if (previous != null && now - previous <= 200L) {
-                autoConfirmed.add(uuid);
-            }
             return;
         }
         int ammo = items.ammo(stack);
@@ -221,8 +215,7 @@ public final class WeaponService implements Listener {
         // 客户端下一次 use 包才重新开始，射速会被锁在 ~4 发/秒。
         autoAmmo.put(uuid, ammo);
         autoSlot.put(uuid, player.getInventory().getHeldItemSlot());
-        autoLastUse.put(uuid, System.currentTimeMillis());
-        autoConfirmed.remove(uuid);
+        autoLastTick.put(uuid, Bukkit.getCurrentTick());
         fireAutoOnce(player, spec);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline() || player.isDead()) {
@@ -234,16 +227,8 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            long now = System.currentTimeMillis();
-            Long lastUse = autoLastUse.get(uuid);
-            if (lastUse == null || now - lastUse > 200L) {
+            if (!player.isHandRaised()) {
                 stopAuto(uuid);
-                return;
-            }
-            if (player.isHandRaised()) {
-                autoConfirmed.add(uuid);
-            }
-            if (!autoConfirmed.contains(uuid)) {
                 return;
             }
             if (player.hasActiveItem()) {
@@ -255,9 +240,9 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            long interval = Math.max(1, spec.fireInterval()) * 50L;
-            Long last = lastShotAt.get(uuid);
-            if (last == null || now - last >= interval) {
+            int nowTick = Bukkit.getCurrentTick();
+            int lastTick = autoLastTick.getOrDefault(uuid, nowTick);
+            if (nowTick - lastTick >= Math.max(1, spec.fireInterval())) {
                 fireAutoOnce(player, spec);
             }
         }, Math.max(1L, spec.fireInterval()), 1L);
@@ -274,7 +259,7 @@ public final class WeaponService implements Listener {
             return;
         }
         autoAmmo.put(uuid, remaining - 1);
-        lastShotAt.put(uuid, System.currentTimeMillis());
+        autoLastTick.put(uuid, Bukkit.getCurrentTick());
         player.sendActionBar(Component.text("弹药  " + (remaining - 1) + " / " + spec.magazine(),
                 remaining - 1 <= 2 ? NamedTextColor.RED : NamedTextColor.WHITE));
         shoot(player, spec);
@@ -287,8 +272,7 @@ public final class WeaponService implements Listener {
         }
         Integer ammo = autoAmmo.remove(uuid);
         Integer slot = autoSlot.remove(uuid);
-        autoLastUse.remove(uuid);
-        autoConfirmed.remove(uuid);
+        autoLastTick.remove(uuid);
         if (ammo == null || slot == null) {
             return;
         }
