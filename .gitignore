@@ -1,0 +1,38 @@
+# ---- 构建产物 ----
+target/
+build/
+out/
+*.class
+*.jar
+!lib/*.jar
+
+# ---- IDE ----
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+
+# ---- 本地运行 / 服务器 ----
+run/
+server/
+logs/
+*.log
+.log/
+crash-reports/
+plugins/McGO/data/
+
+# ---- 操作系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+*.swp
+*~
+.agent/tmp/

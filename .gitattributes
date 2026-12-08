@@ -1,0 +1,14 @@
+* text=auto
+
+*.java      text diff=java
+*.md        text
+*.yml       text
+*.yaml      text
+*.json      text
+*.xml       text
+*.txt       text
+
+*.jar       binary
+*.png       binary
+*.jpg       binary
+*.ogg       binary

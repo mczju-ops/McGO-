@@ -1,0 +1,72 @@
+# 地图模板：docs/data/maps/<id>.yml
+# 运行时放到 plugins/McGO/maps/<id>.yml；本文件只作示例与格式参考。
+# 校验规则见 docs/design/03-大厅-房间-地图.md §7.2
+
+id: dust
+display-name: "<gold>Dust II</gold>"
+world: mcgo_dust
+min-players: 2
+max-players: 16
+
+# 等待区：安全、可购买、有边界
+waiting-area:
+  min: { x: -12, y: 60, z: -12 }
+  max: { x: 12, y: 80, z: 12 }
+
+# 战斗区：整张图的可活动范围（出生保护/爆炸范围/越界判定都用它）
+battle-area:
+  min: { x: -80, y: 50, z: -80 }
+  max: { x: 80, y: 92, z: 80 }
+
+spectator-spawn: { x: 0, y: 86, z: 0, yaw: 0, pitch: 40 }
+
+# 每队至少 teamCap 个出生点；ffa 至少 16 个且彼此 ≥ 8 格
+spawns:
+  red:
+    - { x: 62, y: 66, z: 0, yaw: 90, pitch: 0 }
+    - { x: 64, y: 66, z: 4, yaw: 90, pitch: 0 }
+    - { x: 64, y: 66, z: -4, yaw: 90, pitch: 0 }
+    - { x: 66, y: 66, z: 8, yaw: 90, pitch: 0 }
+    - { x: 66, y: 66, z: -8, yaw: 90, pitch: 0 }
+  blue:
+    - { x: -62, y: 66, z: 0, yaw: -90, pitch: 0 }
+    - { x: -64, y: 66, z: 4, yaw: -90, pitch: 0 }
+    - { x: -64, y: 66, z: -4, yaw: -90, pitch: 0 }
+    - { x: -66, y: 66, z: 8, yaw: -90, pitch: 0 }
+    - { x: -66, y: 66, z: -8, yaw: -90, pitch: 0 }
+  ffa:
+    - { x: 20, y: 66, z: 20 }
+    - { x: -20, y: 66, z: 20 }
+    - { x: 20, y: 66, z: -20 }
+    - { x: -20, y: 66, z: -20 }
+    - { x: 0, y: 66, z: 40 }
+    - { x: 0, y: 66, z: -40 }
+    - { x: 40, y: 66, z: 0 }
+    - { x: -40, y: 66, z: 0 }
+    - { x: 30, y: 70, z: 30 }
+    - { x: -30, y: 70, z: 30 }
+    - { x: 30, y: 70, z: -30 }
+    - { x: -30, y: 70, z: -30 }
+    - { x: 10, y: 72, z: 0 }
+    - { x: -10, y: 72, z: 0 }
+    - { x: 0, y: 72, z: 10 }
+    - { x: 0, y: 72, z: -10 }
+
+# 包点：爆破必填，1~3 个；必须在 battle-area 内，且下方有实体方块
+sites:
+  A:
+    min: { x: 30, y: 60, z: 20 }
+    max: { x: 42, y: 68, z: 32 }
+  B:
+    min: { x: 30, y: 60, z: -32 }
+    max: { x: 42, y: 68, z: -20 }
+
+# 购买区：默认 = 出生区，可单独放大
+buy-zone:
+  min: { x: -12, y: 60, z: -12 }
+  max: { x: 12, y: 80, z: 12 }
+
+# 炸弹初始位置（进攻方出生区中心）
+bomb-spawn: { x: 60, y: 66, z: 0 }
+
+void-y: 40

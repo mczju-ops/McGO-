@@ -1,0 +1,107 @@
+# McGO 回合与规则参数（与 docs/design/02、07 同步）
+# 时间单位：秒（加载时换算为 tick，1s = 20t）；经济单位：局内金币。
+
+meta:
+  data-version: 1
+
+modes:
+  ffa:
+    display-name: "个人死斗"
+    min-players: 2
+    max-players: 16
+    time-limit-seconds: 600
+    respawn-seconds: 3
+    spawn-protection-ticks: 30
+    streak-protection-after-deaths: 3
+    allow-grenades: false
+    allow-armor: false
+    loadout-free: true
+  tdm:
+    display-name: "团队死斗"
+    min-players-per-team: 1
+    max-players-per-team: 8
+    time-limit-seconds: 600
+    respawn-seconds: 3
+    spawn-protection-ticks: 30
+    kill-limit: 0            # 0 = 关闭
+    auto-balance: true
+    allow-grenades: true
+    allow-armor: false
+    loadout-free: true
+  defuse:
+    display-name: "爆破"
+    min-players-per-team: 1
+    max-players-per-team: 8
+    win-rounds-choices: [3, 5, 7, 9, 11, 13]
+    win-rounds-default: 7
+    round-seconds-choices: [60, 75, 90, 105, 115, 135, 150, 180, 210, 240, 270, 300]
+    round-seconds-default: 115
+    buy-seconds: 20
+    buy-after-live-seconds: 10
+    round-end-seconds: 8
+    half-swap-seconds: 15
+    match-end-seconds: 15
+    plant-ticks: 60
+    defuse-ticks: 120
+    bomb-fuse-ticks: 800
+    bomb-return-seconds: 10       # 掉落炸弹回到进攻方的时间
+    bomb-damage-radius: 12
+    bomb-damage-center: 40
+    bomb-damage-edge: 5
+    allow-grenades: true
+    allow-armor: true
+    loadout-free: false
+
+economy:
+  start-coins: 1000
+  max-coins: 12000
+  reset-at-half: true
+  kill:
+    base: 100
+    per-round: 50
+    cap: 400
+  win:
+    base: 1000
+    per-round: 250
+    cap: 3000
+  loss:
+    base: 500
+    per-round: 150
+    cap: 1500
+  loss-streak:
+    per: 250
+    cap: 1000
+  plant-bonus: 300
+  defuse-bonus: 300
+  refund-in-prep-only: true
+
+go-coin:
+  start: 5000
+  per-match: 500
+  win-bonus: 500
+  daily-first-win: 500
+  max: 999999
+  min-match-share: 0.5        # 参与度低于 50% 不结算
+  afk-seconds: 180
+  same-victim-decay:
+    after: 3                  # 击杀同一人 3 次后开始递减
+    multiplier: 0.5
+    stop-after: 6
+
+chat:
+  global-prefix: "!"
+  rate-limit-per-second: 3
+  spectator-sees-team-chat: false
+
+weapons:
+  max-projectiles-per-player: 24
+  projectile-lifetime-ticks: 40
+  projectile-max-distance: 64
+  trail-visible-to-others: false
+  hit-particles: true
+
+safety:
+  boundary-cleanup-enabled: true
+  boundary-cleanup-radius: 64
+  boundary-cleanup-interval-seconds: 60
+  state-ledger-enabled: true
