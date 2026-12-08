@@ -57,7 +57,7 @@ modes:
       price: 300
       slot: 5
       side: DEFENDERS
-      scope: MATCH                 # 本局有效，跨回合/半场
+      scope: ROUND                 # 仅本回合有效，回合结束清除
       defuse-ticks: 60             # 拆弹速度翻倍
     bomb-fuse-ticks: 800
     bomb-damage-radius: 12
