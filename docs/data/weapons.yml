@@ -42,7 +42,7 @@ weapons:
 
   agent_db5:
     name: "Agent-db5"
-    description: "消音手枪，隐蔽射击"
+    description: "一把隐蔽却凶悍的消音手枪"
     category: PISTOL
     price: 500
     damage: 10
@@ -61,7 +61,7 @@ weapons:
 
   hoglin:
     name: "Hoglin"
-    description: "近距离霰弹手枪"
+    description: "便宜且致命"
     category: PISTOL
     price: 400
     damage: 20
@@ -82,7 +82,7 @@ weapons:
 
   piggod:
     name: "Piggod"
-    description: "高射速手枪"
+    description: "难以控制的连发手枪"
     category: PISTOL
     price: 600
     damage: 2
@@ -100,8 +100,8 @@ weapons:
     scope: NONE
 
   phantom:
-    name: "Phantom"
-    description: "消音重击手枪"
+    name: "Phantom-8"
+    description: "威力巨大的左轮手枪"
     category: PISTOL
     price: 800
     damage: 20
@@ -121,7 +121,7 @@ weapons:
   # ---------------- 冲锋枪（音效：烈焰人受伤） ----------------
   vindicator:
     name: "Vindicator"
-    description: "1t 极高射速冲锋枪"
+    description: "正如卫道士一般，快速且致命"
     category: SMG
     price: 1800
     damage: 4
@@ -140,7 +140,7 @@ weapons:
 
   him416c:
     name: "Him-416c"
-    description: "中距离冲锋枪"
+    description: "稳定而射程突出的冲锋枪"
     category: SMG
     price: 2200
     damage: 5
@@ -159,7 +159,7 @@ weapons:
 
   pillager90:
     name: "Pillager-90"
-    description: "近距离冲锋枪"
+    description: "冲锋，尽情倾泻子弹吧！"
     category: SMG
     price: 2300
     damage: 2
@@ -178,7 +178,7 @@ weapons:
 
   minec10:
     name: "Minec-10"
-    description: "消音冲锋枪"
+    description: "短小精悍的微声冲锋枪"
     category: SMG
     price: 1800
     damage: 2
@@ -198,7 +198,7 @@ weapons:
   # ---------------- 突击步枪（音效：爆炸） ----------------
   sculk:
     name: "Sculk"
-    description: "高后坐力步枪"
+    description: "精确且致命的步枪"
     category: RIFLE
     price: 2600
     damage: 19
@@ -217,7 +217,7 @@ weapons:
 
   furnance:
     name: "Furnance"
-    description: "连发步枪"
+    description: "使用三连发模式的步枪"
     category: RIFLE
     price: 2800
     damage: 16
@@ -238,7 +238,7 @@ weapons:
 
   creeper47:
     name: "Creeper-47"
-    description: "2t 主力步枪"
+    description: "火力突出的优秀突击步枪"
     category: RIFLE
     price: 3200
     damage: 16
@@ -257,7 +257,7 @@ weapons:
 
   kravager:
     name: "Kravager"
-    description: "远距离步枪"
+    description: "稳定而精准的优秀突击步枪"
     category: RIFLE
     price: 3200
     damage: 13
@@ -277,7 +277,7 @@ weapons:
   # ---------------- 轻机枪（音效：爆炸） ----------------
   nether:
     name: "Nether"
-    description: "轻机枪"
+    description: "便宜且压制力强大的轻机枪"
     category: LMG
     price: 2000
     damage: 6             # 用户裁定：6 伤、FAR 衰减
@@ -296,7 +296,7 @@ weapons:
 
   quartz191:
     name: "Quartz-191"
-    description: "轻机枪"
+    description: "性能优秀的轻机枪"
     category: LMG
     price: 3500
     damage: 8
@@ -316,7 +316,7 @@ weapons:
   # ---------------- 狙击步枪（音效：爆炸 + 命中叠加 breeze.jump） ----------------
   bridgekeeper:
     name: "BridgeKeeper"
-    description: "狙击步枪"
+    description: "威力强大的精确射手步枪"
     category: SNIPER
     price: 3000
     damage: 20
@@ -335,7 +335,7 @@ weapons:
 
   illusioner700:
     name: "Illusioner-700"
-    description: "开镜狙击步枪"
+    description: "廉价的狙击步枪，不过依旧有充足致死性"
     category: SNIPER
     price: 1600
     damage: 18
@@ -354,7 +354,7 @@ weapons:
 
   fortune:
     name: "Fortune"
-    description: "狙击步枪"
+    description: "威力巨大的双管猎枪，赌徒的不二之选"
     category: SNIPER
     price: 2000
     damage: 20
@@ -373,7 +373,7 @@ weapons:
 
   awither:
     name: "A-Wither"
-    description: "真开镜狙击步枪"
+    description: "昂贵的最终杀器"
     category: SNIPER
     price: 4000
     damage: 40
@@ -393,7 +393,7 @@ weapons:
   # ---------------- 霰弹枪（音效：末影龙受伤；60° 锥形；8 格；无爆头） ----------------
   magma1014:
     name: "Magma-1014"
-    description: "霰弹枪"
+    description: "威力巨大的泵动式霰弹枪，装填比较麻烦"
     category: SHOTGUN
     price: 1200
     damage: 20
@@ -414,7 +414,7 @@ weapons:
 
   evoker8:
     name: "Evoker-8"
-    description: "霰弹枪"
+    description: "使用弹匣的连发霰弹枪，破坏力惊人"
     category: SHOTGUN
     price: 1800
     damage: 10
@@ -436,28 +436,28 @@ weapons:
 # ---------------- 投掷物 ----------------
 grenades:
   smoke:
-    name: "烟"
+    name: "烟雾弹"
     price: 200
     fuse-ticks: 60
     radius: 6.0
     duration-ticks: 300        # 用户裁定：15 秒
     bounce: true
   flash:
-    name: "闪"
+    name: "闪光弹"
     price: 200
     fuse-ticks: 30
     radius: 10.0
     duration: "30 + 10 * floor(distance)"
     bounce: true
   he:
-    name: "雷"
+    name: "手雷"
     price: 200
     fuse-ticks: 60
     radius: 5.0
     damage: "5 + 5 * (5 - floor(distance))"
     bounce: true
   gas:
-    name: "毒气"
+    name: "毒气弹"
     price: 200
     fuse-ticks: 0
     trigger: CONTACT

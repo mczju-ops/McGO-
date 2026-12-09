@@ -12,18 +12,18 @@ items:
   # ---------------- 子弹拖尾 ----------------
   trail_default:
     category: TRAIL
-    name: "默认拖尾"
+    name: "默认弹道"
     tier: DEFAULT
     price: 0
     particle: CRIT
-    description: "步枪箭矢拖尾 / 霰弹枪初始紫色粒子"
+    description: "默认的弹道拖尾"
 
   trail_firework_red:
     category: TRAIL
     name: "烟花·红"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "红色烟花拖尾"
     particle: DUST
     color: "#FF5555"
   trail_firework_orange:
@@ -31,7 +31,7 @@ items:
     name: "烟花·橙"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "橙色烟花拖尾"
     particle: DUST
     color: "#FFAA00"
   trail_firework_yellow:
@@ -39,7 +39,7 @@ items:
     name: "烟花·黄"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "黄色烟花拖尾"
     particle: DUST
     color: "#FFFF55"
   trail_firework_lime:
@@ -47,7 +47,7 @@ items:
     name: "烟花·黄绿"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "黄绿色烟花拖尾"
     particle: DUST
     color: "#AAFF55"
   trail_firework_green:
@@ -55,7 +55,7 @@ items:
     name: "烟花·绿"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "绿色烟花拖尾"
     particle: DUST
     color: "#55FF55"
   trail_firework_cyan:
@@ -63,7 +63,7 @@ items:
     name: "烟花·青"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "青色烟花拖尾"
     particle: DUST
     color: "#55FFFF"
   trail_firework_light_blue:
@@ -71,7 +71,7 @@ items:
     name: "烟花·淡蓝"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "淡蓝色烟花拖尾"
     particle: DUST
     color: "#55AAFF"
   trail_firework_blue:
@@ -79,7 +79,7 @@ items:
     name: "烟花·蓝"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "蓝色烟花拖尾"
     particle: DUST
     color: "#5555FF"
   trail_firework_purple:
@@ -87,7 +87,7 @@ items:
     name: "烟花·紫"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "紫色烟花拖尾"
     particle: DUST
     color: "#AA55FF"
   trail_firework_magenta:
@@ -95,7 +95,7 @@ items:
     name: "烟花·品红"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "品红色烟花拖尾"
     particle: DUST
     color: "#FF55FF"
   trail_firework_pink:
@@ -103,7 +103,7 @@ items:
     name: "烟花·粉"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "粉色烟花拖尾"
     particle: DUST
     color: "#FFAAFF"
   trail_firework_white:
@@ -111,7 +111,7 @@ items:
     name: "烟花·白"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "白色烟花拖尾"
     particle: DUST
     color: "#FFFFFF"
   trail_firework_gray:
@@ -119,7 +119,7 @@ items:
     name: "烟花·灰"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "灰色烟花拖尾"
     particle: DUST
     color: "#AAAAAA"
   trail_firework_dark_gray:
@@ -127,7 +127,7 @@ items:
     name: "烟花·深灰"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "深灰色烟花拖尾"
     particle: DUST
     color: "#555555"
   trail_firework_black:
@@ -135,7 +135,7 @@ items:
     name: "烟花·黑"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "黑色烟花拖尾"
     particle: DUST
     color: "#222222"
   trail_firework_brown:
@@ -143,7 +143,7 @@ items:
     name: "烟花·棕"
     tier: RARE
     price: 1000
-    description: "彩色烟花拖尾"
+    description: "棕色烟花拖尾"
     particle: DUST
     color: "#AA5500"
 
@@ -156,73 +156,73 @@ items:
     color: "#C060FF"
     particle2: DUST
     color2: "#F0C0FF"
-    description: "紫水晶碎屑"
+    description: "紫水晶碎屑拖尾"
   trail_yellow_purple:
     category: TRAIL
-    name: "黄+紫"
+    name: "曼巴"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "黄紫色粒子拖尾"
     particle: DUST
     color: "#FFFF55"
     particle2: DUST
     color2: "#AA55FF"
   trail_yellowgreen_white:
     category: TRAIL
-    name: "黄绿+白"
+    name: "薄荷糖"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "黄绿色+白色粒子拖尾"
     particle: DUST
     color: "#AAFF55"
     particle2: DUST
     color2: "#FFFFFF"
   trail_red_yellow:
     category: TRAIL
-    name: "红+黄"
+    name: "华彩"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "金色+红色粒子拖尾"
     particle: DUST
     color: "#FF5555"
     particle2: DUST
     color2: "#FFFF55"
   trail_gray_white:
     category: TRAIL
-    name: "灰+白"
+    name: "默剧"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "黑白粒子拖尾"
     particle: DUST
     color: "#AAAAAA"
     particle2: DUST
     color2: "#FFFFFF"
   trail_pink_lightblue:
     category: TRAIL
-    name: "粉+淡蓝"
+    name: "蒸汽波"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "粉色+浅蓝色粒子拖尾"
     particle: DUST
     color: "#FFAAFF"
     particle2: DUST
     color2: "#55AAFF"
   trail_red_green:
     category: TRAIL
-    name: "红+绿"
+    name: "先锋审美"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "红色+绿色粒子拖尾"
     particle: DUST
     color: "#FF5555"
     particle2: DUST
     color2: "#55FF55"
   trail_yellow_black:
     category: TRAIL
-    name: "黄+黑"
+    name: "神秘网站"
     tier: EPIC
     price: 2000
-    description: "粒子拖尾"
+    description: "黄色+黑色粒子拖尾"
     particle: DUST
     color: "#FFFF55"
     particle2: DUST
@@ -230,44 +230,44 @@ items:
 
   trail_wax:
     category: TRAIL
-    name: "涂蜡"
+    name: "金闪闪！"
     tier: LEGENDARY
     price: 5000
-    description: "粒子拖尾"
+    description: "金色粒子拖尾"
     particle: DUST
     color: "#FFCC55"
     particle2: DUST
     color2: "#AA7722"
   trail_witch:
     category: TRAIL
-    name: "女巫+符文"
+    name: "诅咒"
     tier: LEGENDARY
     price: 5000
-    description: "粒子拖尾"
+    description: "符文粒子拖尾"
     particle: DUST
     color: "#AA55FF"
     particle2: WITCH
   trail_ash:
     category: TRAIL
-    name: "灰烬+火焰"
+    name: "不死鸟"
     tier: LEGENDARY
     price: 5000
-    description: "粒子拖尾"
+    description: "火焰粒子拖尾"
     particle: ASH
     particle2: FLAME
   trail_soul:
     category: TRAIL
-    name: "灵魂+声波"
+    name: "监守者"
     tier: LEGENDARY
     price: 5000
-    description: "粒子拖尾"
+    description: "声波粒子拖尾"
     particle: SOUL
     particle2: WITCH
 
   # ---------------- 命中爆开 ----------------
   hit_default:
     category: HIT
-    name: "铁块破碎"
+    name: "默认"
     tier: DEFAULT
     price: 0
     particle: BLOCK
@@ -275,7 +275,7 @@ items:
     description: "默认命中特效"
   hit_egg:
     category: HIT
-    name: "蛋壳碎裂"
+    name: "半个蛋之死"
     tier: EPIC
     price: 2000
     description: "命中特效"
@@ -283,7 +283,7 @@ items:
     material: BONE_BLOCK
   hit_crystal:
     category: HIT
-    name: "水晶碎裂"
+    name: "水晶"
     tier: EPIC
     price: 2000
     description: "命中特效"
@@ -291,7 +291,7 @@ items:
     material: AMETHYST_BLOCK
   hit_dirt:
     category: HIT
-    name: "泥土碎裂"
+    name: "德鲁伊"
     tier: EPIC
     price: 2000
     description: "命中特效"
@@ -299,7 +299,7 @@ items:
     material: DIRT
   hit_sea_lantern:
     category: HIT
-    name: "海晶灯碎裂"
+    name: "海底城"
     tier: EPIC
     price: 2000
     description: "命中特效"
@@ -307,7 +307,7 @@ items:
     material: SEA_LANTERN
   hit_gold:
     category: HIT
-    name: "金块碎裂"
+    name: "身外事"
     tier: EPIC
     price: 2000
     description: "命中特效"
@@ -315,7 +315,7 @@ items:
     material: GOLD_BLOCK
   hit_soul:
     category: HIT
-    name: "灵魂"
+    name: "纠缠"
     tier: LEGENDARY
     price: 5000
     description: "命中特效"
@@ -323,7 +323,7 @@ items:
     particle2: SOUL_FIRE_FLAME
   hit_flame:
     category: HIT
-    name: "火焰"
+    name: "可燃冰"
     tier: LEGENDARY
     price: 5000
     description: "命中特效"
@@ -331,7 +331,7 @@ items:
     particle2: LAVA
   hit_cherry:
     category: HIT
-    name: "樱花花瓣"
+    name: "落英"
     tier: LEGENDARY
     price: 5000
     description: "命中特效"
@@ -339,7 +339,7 @@ items:
     particle2: CHERRY_LEAVES
   hit_water:
     category: HIT
-    name: "水花"
+    name: "假日威龙"
     tier: LEGENDARY
     price: 5000
     description: "命中特效"
@@ -349,45 +349,45 @@ items:
   # ---------------- 小刀皮肤 ----------------
   knife_default:
     category: KNIFE
-    name: "铁剑"
+    name: "匕首"
     tier: DEFAULT
     price: 0
-    description: "小刀皮肤"
+    description: "近战武器"
     material: IRON_SWORD
   knife_shovel:
     category: KNIFE
-    name: "铁铲"
+    name: "工兵铲"
     tier: EPIC
     price: 2000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: IRON_SHOVEL
   knife_netherite_hoe:
     category: KNIFE
-    name: "下界合金锄"
+    name: "死神之镰"
     tier: EPIC
     price: 2000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: NETHERITE_HOE
   knife_diamond_pickaxe:
     category: KNIFE
-    name: "钻石镐"
+    name: "神镐"
     tier: EPIC
     price: 2000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: DIAMOND_PICKAXE
   knife_golden_sword:
     category: KNIFE
-    name: "金剑"
+    name: "纯金匕首"
     tier: EPIC
     price: 2000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: GOLDEN_SWORD
   knife_wooden_axe:
     category: KNIFE
-    name: "木斧"
+    name: "小木斧"
     tier: EPIC
     price: 2000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: WOODEN_AXE
   knife_shield:
     category: KNIFE
@@ -395,27 +395,27 @@ items:
     tier: LEGENDARY
     price: 5000
     material: SHIELD
-    description: "外观是盾，实际仍是 10 伤小刀"
+    description: "近战武器"
   knife_diamond_sword:
     category: KNIFE
-    name: "？？？？"
+    name: "????"
     tier: LEGENDARY
     price: 5000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: DIAMOND_SWORD
     hidden-name: true
   knife_copper_sword:
     category: KNIFE
-    name: "红宝石匕首"
+    name: "红宝石刺刀"
     tier: LEGENDARY
     price: 5000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: COPPER_SWORD
   knife_golden_spear:
     category: KNIFE
     name: "马来剑"
     tier: LEGENDARY
     price: 5000
-    description: "小刀皮肤"
+    description: "近战武器"
     material: GOLDEN_SPEAR
     material-fallback: GOLDEN_SWORD

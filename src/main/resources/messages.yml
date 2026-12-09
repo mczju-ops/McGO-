@@ -47,7 +47,7 @@ loadout:
   select: "<white>左键选择</white>"
   confirm: "<green>确认出战</green>"
   confirm-hint: "<gray>传送到随机战斗出生点</gray>"
-  need-select: "<gray>先选择一把武器</gray>"
+  need-select: "<gray>请先选择一把武器</gray>"
   close: "<gray>关闭</gray>"
   close-hint: "<gray>之后可用 /mcgo loadout 再打开</gray>"
   only-waiting: "<yellow>只能在等待区/选枪阶段更换武器。</yellow>"
@@ -77,13 +77,13 @@ settings:
 weapon:
   lore:
     description: "<gray>{description}</gray>"
-    damage: "<gray>伤害  {damage}  ·  爆头 ×{multiplier}</gray>"
-    shotgun: "<gray>伤害  {damage}（锥形）</gray>"
-    ammo: "<white>弹药  {ammo} / {magazine}</white>"
-    rate: "<dark_gray>射速  {interval}t  ·  射程 {range}</dark_gray>"
+    damage: "<red>伤害 {damage}  ·  爆头倍率 {multiplier}</red>"
+    shotgun: "<red>伤害 {damage} </red>"
+    ammo: "<green>弹药  {ammo} / {magazine}</green>"
+    rate: "<green>射速  {interval}t  ·  射程 {range}</green>"
     hint-scope: "<yellow>{hint}</yellow>"
     hint-fake: "<yellow>左键开镜  ·  右键开火</yellow>"
-    hint-spyglass: "<yellow>按住右键开镜  ·  松手开火</yellow>"
+    hint-spyglass: "<yellow>按住右键开镜  ·  收镜自动开火</yellow>"
     hint-normal: "<yellow>右键开火  ·  F 换弹</yellow>"
   hint:
     fake-scoped: "已开镜  ·  右键开火"
@@ -98,7 +98,7 @@ weapon:
     shell-by-shell: "<yellow>装填一发…</yellow>"
     scoped: "<aqua>已开镜</aqua>"
     unscoped: "<aqua>已收镜</aqua>"
-    empty: "<red>弹匣已空（F 换弹）</red>"
+    empty: "<red>需要换弹</red>"
     spyglass: "<aqua>开镜  ·  松手开火</aqua>"
 
 match:
