@@ -234,6 +234,7 @@ public final class WeaponService implements Listener {
         MatchSession session = sessionOf(attacker);
         if (session != null) {
             session.markWeapon(victim.getUniqueId(), "小刀");
+            session.markDamaged(victim.getUniqueId());
         }
         event.setDamage(10.0);
     }
@@ -496,6 +497,7 @@ public final class WeaponService implements Listener {
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
                 // 必须在 setHealth(0) 触发 PlayerDeathEvent 之前写击杀上下文。
                 session.markWeapon(target.getUniqueId(), spec.name());
+                session.markDamaged(target.getUniqueId());
                 if (headshot) {
                     session.markHeadshot(target.getUniqueId());
                 }
@@ -542,6 +544,7 @@ public final class WeaponService implements Listener {
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
             session.markWeapon(target.getUniqueId(), spec.name());
+            session.markDamaged(target.getUniqueId());
             damageService.apply(target, damage, player.getUniqueId());
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);

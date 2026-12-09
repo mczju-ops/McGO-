@@ -74,6 +74,9 @@ public final class MatchSession {
     /** 最近一次击杀使用的武器/爆炸物，供自定义击杀播报读取。 */
     private final Map<UUID, String> lastWeapon = new HashMap<>();
     private final Set<UUID> headshotVictims = new HashSet<>();
+    /** 最近受伤 tick；FFA 脱战 8s 后的呼吸回血。 */
+    private final Map<UUID, Integer> lastDamageTick = new HashMap<>();
+    private final Map<UUID, Integer> nextBreathHealTick = new HashMap<>();
     /** FFA/TDM 已在等待区、正在选枪的玩家；此状态不能开火/被命中。 */
     private final Set<UUID> awaitingLoadout = new HashSet<>();
     /** 上次确认的武器；关闭选枪界面时用它兜底，没有则用默认手枪。 */
@@ -215,6 +218,60 @@ public final class MatchSession {
 
     public String weaponOf(UUID victim) {
         return lastWeapon.get(victim);
+    }
+
+    public void markDamaged(UUID uuid) {
+        if (uuid == null) {
+            return;
+        }
+        int now = Bukkit.getCurrentTick();
+        lastDamageTick.put(uuid, now);
+        nextBreathHealTick.remove(uuid);
+    }
+
+    /** 死亡/进入局内时重置呼吸回血计时。 */
+    private void resetBreath(UUID uuid) {
+        int now = Bukkit.getCurrentTick();
+        lastDamageTick.put(uuid, now);
+        nextBreathHealTick.remove(uuid);
+    }
+
+    /**
+     * 锁饥饿 + 仅 FFA 呼吸回血。
+     * 所有模式食物锁 20/5/0；自然回血由 PlayerSurvivalListener 拦截。
+     * FFA：脱战 8s 后每 2.5s 回 1 HP（对齐 ACP 的 Regeneration I 节奏）。
+     */
+    private void tickSurvival(long nowTick) {
+        if (players().isEmpty()) {
+            return;
+        }
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            if (!player.isOnline() || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+                continue;
+            }
+            player.setFoodLevel(20);
+            player.setSaturation(5f);
+            player.setExhaustion(0f);
+            if (!isFfa() || phase != MatchPhase.LIVE || dead.contains(player.getUniqueId())
+                    || awaitingLoadout.contains(player.getUniqueId())) {
+                continue;
+            }
+            int lastDamage = lastDamageTick.getOrDefault(player.getUniqueId(), (int) nowTick);
+            if (nowTick - lastDamage < 8 * 20L) {
+                continue;
+            }
+            double max = player.getAttribute(Attribute.MAX_HEALTH) == null ? 20.0
+                    : player.getAttribute(Attribute.MAX_HEALTH).getValue();
+            if (player.getHealth() >= max) {
+                continue;
+            }
+            int next = nextBreathHealTick.getOrDefault(player.getUniqueId(), (int) nowTick);
+            if (nowTick >= next) {
+                player.setHealth(Math.min(max, player.getHealth() + 1.0));
+                nextBreathHealTick.put(player.getUniqueId(), (int) nowTick + 50);
+            }
+        }
     }
 
     public void markHeadshot(UUID victim) {
@@ -1045,6 +1102,8 @@ public final class MatchSession {
         lastLoadout.clear();
         lastWeapon.clear();
         headshotVictims.clear();
+        lastDamageTick.clear();
+        nextBreathHealTick.clear();
         spawnProtectionUntil.clear();
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
@@ -1136,6 +1195,7 @@ public final class MatchSession {
         }
         boolean midDefuse = isDefuse() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED;
         nameTagsDirty = true;
+        resetBreath(player.getUniqueId());
         ensureSidebar();
         Sidebar personal = sidebars.get(player.getUniqueId());
         if (personal != null) {
@@ -1162,6 +1222,9 @@ public final class MatchSession {
         }
         // 局内一律冒险模式：禁止拆/放方块，枪械仍可左右键。
         bukkitPlayer.setGameMode(GameMode.ADVENTURE);
+        bukkitPlayer.setFoodLevel(20);
+        bukkitPlayer.setSaturation(5f);
+        bukkitPlayer.setExhaustion(0f);
         if (!isFfa() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
             assignTeam(player.getUniqueId());
         }
@@ -1255,6 +1318,8 @@ public final class MatchSession {
         lastLoadout.remove(uuid);
         lastWeapon.remove(uuid);
         headshotVictims.remove(uuid);
+        lastDamageTick.remove(uuid);
+        nextBreathHealTick.remove(uuid);
         spawnProtectionUntil.remove(uuid);
         spectators.remove(uuid);
         armorLevel.remove(uuid);
@@ -1647,8 +1712,10 @@ public final class MatchSession {
         }
         player.setHealth(20.0);
         player.setFoodLevel(20);
-        player.setSaturation(20f);
+        player.setSaturation(5f);
+        player.setExhaustion(0f);
         player.setGameMode(GameMode.ADVENTURE);
+        resetBreath(player.getUniqueId());
         applyMatchEffects(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
@@ -1706,7 +1773,9 @@ public final class MatchSession {
         player.setGameMode(GameMode.ADVENTURE);
         player.setHealth(20.0);
         player.setFoodLevel(20);
-        player.setSaturation(20f);
+        player.setSaturation(5f);
+        player.setExhaustion(0f);
+        resetBreath(player.getUniqueId());
         applyMatchEffects(player);
         if (plugin.weaponService() != null) {
             plugin.weaponService().resetCombatState(player);
@@ -1751,7 +1820,9 @@ public final class MatchSession {
         }
         player.setHealth(20.0);
         player.setFoodLevel(20);
-        player.setSaturation(20f);
+        player.setSaturation(5f);
+        player.setExhaustion(0f);
+        resetBreath(player.getUniqueId());
         applyMatchEffects(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null) {
@@ -1903,6 +1974,7 @@ public final class MatchSession {
             nameTagsDirty = false;
         }
         long nowTick = Bukkit.getCurrentTick();
+        tickSurvival(nowTick);
         for (PlayerExt player : players()) {
             Sidebar personal = sidebars.get(player.getUniqueId());
             if (personal == null) {

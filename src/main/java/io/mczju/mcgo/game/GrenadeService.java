@@ -255,6 +255,7 @@ public final class GrenadeService implements Listener {
             double damage = GrenadeMath.heDamage(distance);
             victim.setNoDamageTicks(0);
             state.session.markWeapon(victim.getUniqueId(), "手雷");
+            state.session.markDamaged(victim.getUniqueId());
             if (plugin.weaponService() != null) {
                 plugin.weaponService().applyDamage(victim, damage, state.owner);
             } else {
@@ -381,6 +382,7 @@ public final class GrenadeService implements Listener {
                     }
                     viewer.setNoDamageTicks(0);
                     state.session.markWeapon(viewer.getUniqueId(), "毒气");
+                    state.session.markDamaged(viewer.getUniqueId());
                     if (plugin.weaponService() != null) {
                         plugin.weaponService().applyDamage(viewer, 6.0, state.owner);
                     } else {
