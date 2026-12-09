@@ -37,6 +37,7 @@ public final class DeathService implements Listener {
         event.setDroppedExp(0);
         event.getDrops().clear();
 
+        session.markDead(victim.getUniqueId());
         UUID killer = plugin.weaponService() == null ? null : plugin.weaponService().lastDamager(victim);
         if (killer == null && victim.getKiller() != null) {
             killer = victim.getKiller().getUniqueId();

@@ -45,6 +45,7 @@ public final class MatchSession {
     private final Map<UUID, Integer> money = new HashMap<>();
     private final java.util.Set<UUID> kits = new HashSet<>();
     private final Map<UUID, Integer> armorLevel = new HashMap<>();
+    private final java.util.Set<UUID> dead = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Random random = new Random();
 
@@ -122,6 +123,14 @@ public final class MatchSession {
 
     public int teamKills(TeamColor team) {
         return teamKills.getOrDefault(team, 0);
+    }
+
+    public void markDead(UUID uuid) {
+        dead.add(uuid);
+    }
+
+    public boolean isDead(UUID uuid) {
+        return dead.contains(uuid);
     }
 
     public int armorLevel(UUID uuid) {
@@ -360,6 +369,7 @@ public final class MatchSession {
 
     private void beginPrep() {
         phase = MatchPhase.PREP;
+        dead.clear();
         for (PlayerExt player : players()) {
             if (player.player().isDead()) {
                 player.player().spigot().respawn();
@@ -436,10 +446,12 @@ public final class MatchSession {
         int attackersAlive = 0;
         int defendersAlive = 0;
         for (PlayerExt player : players()) {
-            if (player.player().isDead() || player.player().getUniqueId().equals(victim.getUniqueId())) {
+            UUID uuid = player.getUniqueId();
+            if (uuid.equals(victim.getUniqueId()) || dead.contains(uuid)
+                    || player.player().isDead()) {
                 continue;
             }
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teams.get(uuid);
             if (team == attackTeam) {
                 attackersAlive++;
             } else if (team == attackTeam.opposite()) {
