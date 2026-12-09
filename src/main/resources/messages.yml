@@ -1,8 +1,161 @@
-# McGO 文案（M0 最小集；后续按 docs/design/08 扩展）
+# McGO 玩家可见文案（MiniMessage）。
+# 占位符用 {name}，可自由改颜色/措辞；改完 /mcgoop reload 或重启生效。
 prefix: "<gray>[<gold>McGO</gold>]</gray> "
-game-name: "<gold>McGO！！！！！</gold>"
-no-permission: "<red>你没有权限执行这个命令。"
-reload-success: "<green>配置已重新加载。"
-reload-failed: "<red>配置加载失败，请查看控制台。"
-rooms-empty: "<yellow>当前没有可用房间。"
-room-not-found: "<red>找不到房间：<white><room></white>"
+
+shop:
+  title: "<gold><bold>外观商店</bold></gold> <gray>· Go币 {balance}</gray>"
+  tab:
+    trail: "<white>弹道</white>"
+    hit: "<white>命中特效</white>"
+    knife: "<white>近战武器皮肤</white>"
+  balance: "<gold>Go 币 {balance}</gold>"
+  hint-switch: "<gray>点击切换分类</gray>"
+  status:
+    equipped: "<green>已装备</green>"
+    owned: "<green>已拥有</green>"
+    buy: "<white>左键购买</white>"
+    no-coins: "<red>Go 币不足（还差 {missing}）</red>"
+    preview: "<aqua>右键预览</aqua>"
+  item:
+    tier: "<gray>{tier}  ·  {price}</gray>"
+    description: "<gray>{description}</gray>"
+    default-price: "<gray>默认</gray>"
+  preview: "<aqua>预览当前页签</aqua>"
+  preview-hint: "<gray>右键商品可单独预览</gray>"
+  close: "<white>关闭</white>"
+  close-hint: "<gray>返回游戏</gray>"
+  confirm:
+    title: "<gold><bold>确认购买 · {item}</bold></gold>"
+    price: "<gray>价格  {price} Go 币</gray>"
+    balance: "<gray>余额  {balance}</gray>"
+    note: "<gray>购买后永久拥有，可随时切换</gray>"
+    buy: "<green>确认购买</green>"
+    buy-hint: "<gray>扣除 {price} Go 币</gray>"
+    cancel: "<red>取消</red>"
+    cancel-hint: "<gray>不购买，返回商店</gray>"
+  not-loaded: "<red>商店尚未加载。</red>"
+  no-profile: "<red>玩家档案未加载。</red>"
+  no-coins-service: "<red>Go 币服务尚未加载。</red>"
+  insufficient: "<red>Go 币不足（还差 {missing}）</red>"
+  not-owned: "<red>你还没有这个外观。</red>"
+  equipped: "<green>已装备 {item}</green>"
+
+loadout:
+  title: "<gold><bold>选择武器</bold></gold>"
+  item-line: "{category}  ·  {interval}t  ·  伤害 {damage}"
+  selected: "<green>已选择</green>"
+  select: "<white>左键选择</white>"
+  confirm: "<green>确认出战</green>"
+  confirm-hint: "<gray>传送到随机战斗出生点</gray>"
+  need-select: "<gray>先选择一把武器</gray>"
+  close: "<gray>关闭</gray>"
+  close-hint: "<gray>之后可用 /mcgo loadout 再打开</gray>"
+  only-waiting: "<yellow>只能在等待区/选枪阶段更换武器。</yellow>"
+
+settings:
+  title: "<gold><bold>McGO · 个人设置</bold></gold>"
+  shake: "<white>镜头抖动</white>"
+  hit: "<white>命中粒子</white>"
+  trail: "<white>拖尾粒子</white>"
+  low-health: "<white>低血量提示</white>"
+  chat: "<white>默认聊天频道</white>"
+  language: "<gray>语言</gray>"
+  close: "<white>关闭</white>"
+  saved: "<green>设置已保存。</green>"
+  no-profile: "<red>玩家档案未加载。</red>"
+  current: "<gray>当前  {value}</gray>"
+  click-cycle: "<gray>点击循环切换</gray>"
+  click-toggle: "<gray>点击切换</gray>"
+  value:
+    on: "开"
+    off: "关"
+    low: "低"
+    high: "高"
+    team: "队伍"
+    global: "全局"
+
+weapon:
+  lore:
+    description: "<gray>{description}</gray>"
+    damage: "<gray>伤害  {damage}  ·  爆头 ×{multiplier}</gray>"
+    shotgun: "<gray>伤害  {damage}（锥形）</gray>"
+    ammo: "<white>弹药  {ammo} / {magazine}</white>"
+    rate: "<dark_gray>射速  {interval}t  ·  射程 {range}</dark_gray>"
+    hint-scope: "<yellow>{hint}</yellow>"
+    hint-fake: "<yellow>左键开镜  ·  右键开火</yellow>"
+    hint-spyglass: "<yellow>按住右键开镜  ·  松手开火</yellow>"
+    hint-normal: "<yellow>右键开火  ·  F 换弹</yellow>"
+  hint:
+    fake-scoped: "已开镜  ·  右键开火"
+    fake: "左键开镜  ·  右键开火"
+    spyglass: "按住右键开镜  ·  松手开火"
+    normal: "右键开火  ·  F 换弹"
+  actionbar:
+    ammo: "<white>弹药  {ammo} / {magazine}</white>"
+    ammo-low: "<red>弹药  {ammo} / {magazine}</red>"
+    ammo-full: "<gray>弹药已满</gray>"
+    reloading: "<yellow>换弹中…</yellow>"
+    shell-by-shell: "<yellow>装填一发…</yellow>"
+    scoped: "<aqua>已开镜</aqua>"
+    unscoped: "<aqua>已收镜</aqua>"
+    empty: "<red>弹匣已空（F 换弹）</red>"
+    spyglass: "<aqua>开镜  ·  松手开火</aqua>"
+
+match:
+  mode:
+    ffa: "个人死斗"
+    tdm: "团队死斗"
+    defuse: "爆破"
+  sidebar:
+    title: "<gold><bold>⚔ McGO · {mode}</bold></gold>"
+    kill: "<white>击杀 {kills} · 第 1</white>"
+    choosing: "<gold>选择武器中…</gold>"
+    respawning: "<gray>重生中…</gray>"
+    deaths: "<gray>死亡 {deaths} · 在线 {online}</gray>"
+    score: "<red>红 {red}</red><gray>  :  </gray><blue>蓝 {blue}</blue>"
+    round: "<gray>{rounds}局 {wins} 胜 · 第 {round} 回合</gray>"
+    role: "<gray>你是 {team} · {role}</gray>"
+    roles:
+      spectator: "观战者"
+      unassigned: "未分队"
+      attacking: "进攻"
+      defending: "防守"
+    alive: "<gray>存活 {alive} / {roster}</gray>"
+    coins: "<gold>金币 {coins}</gold>"
+    kd: "<white>击杀 {kills}   死亡 {deaths}</white>"
+    remaining: "<gray>剩余 {time}</gray>"
+    target: "<gray>击杀目标 不限</gray>"
+    buy: "<gold>购买 {time}</gold>"
+    round-end: "<gray>回合结束 {time}</gray>"
+    ended: "<gray>对局结束</gray>"
+    bomb: "<red>已安放炸弹 {time}</red>"
+    round-left: "<gray>本回合剩余 {time}</gray>"
+  title:
+    prepare: "<gray>准备</gray>"
+    start: "<green><bold>开始</bold></green>"
+    free-kill: "<gray>自由击杀</gray>"
+    good-luck: "<gray>祝好运</gray>"
+    match-end: "<gray>对局结束</gray>"
+  actionbar:
+    respawned: "<green>已复活</green>"
+    selected: "<green>已选择 {weapon}</green>"
+    prepare: "<gold>准备阶段</gold>"
+    low-health: "<red>生命值低！</red>"
+
+kill:
+  prefix: "<gray>[击杀] </gray>"
+  arrow: "<dark_gray> ▸ </dark_gray>"
+  headshot: "<gold> ▸ 爆头</gold>"
+  self: "<gray>[自杀] </gray>"
+  fell: "<gray> 掉出了世界</gray>"
+  knife-icon: "◈ "
+  explosive-icon: "✹ "
+  unknown-weapon: "未知"
+
+team:
+  red: "<red>红队</red>"
+  blue: "<blue>蓝队</blue>"
+
+feedback:
+  low-health: "<red>生命值低！</red>"
+  spectator-chat: "<red>观战中不能发言</red>"

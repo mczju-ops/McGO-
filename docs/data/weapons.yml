@@ -23,6 +23,7 @@ weapons:
   # ---------------- 手枪（音效：烈焰人受伤） ----------------
   block19:
     name: "Block-19"
+    description: "默认手枪，稳定可靠"
     category: PISTOL
     price: 0
     damage: 4
@@ -41,6 +42,7 @@ weapons:
 
   agent_db5:
     name: "Agent-db5"
+    description: "消音手枪，隐蔽射击"
     category: PISTOL
     price: 500
     damage: 10
@@ -59,6 +61,7 @@ weapons:
 
   hoglin:
     name: "Hoglin"
+    description: "近距离霰弹手枪"
     category: PISTOL
     price: 400
     damage: 20
@@ -79,6 +82,7 @@ weapons:
 
   piggod:
     name: "Piggod"
+    description: "高射速手枪"
     category: PISTOL
     price: 600
     damage: 2
@@ -97,6 +101,7 @@ weapons:
 
   phantom:
     name: "Phantom"
+    description: "消音重击手枪"
     category: PISTOL
     price: 800
     damage: 20
@@ -116,6 +121,7 @@ weapons:
   # ---------------- 冲锋枪（音效：烈焰人受伤） ----------------
   vindicator:
     name: "Vindicator"
+    description: "1t 极高射速冲锋枪"
     category: SMG
     price: 1800
     damage: 4
@@ -134,6 +140,7 @@ weapons:
 
   him416c:
     name: "Him-416c"
+    description: "中距离冲锋枪"
     category: SMG
     price: 2200
     damage: 5
@@ -152,6 +159,7 @@ weapons:
 
   pillager90:
     name: "Pillager-90"
+    description: "近距离冲锋枪"
     category: SMG
     price: 2300
     damage: 2
@@ -170,6 +178,7 @@ weapons:
 
   minec10:
     name: "Minec-10"
+    description: "消音冲锋枪"
     category: SMG
     price: 1800
     damage: 2
@@ -189,6 +198,7 @@ weapons:
   # ---------------- 突击步枪（音效：爆炸） ----------------
   sculk:
     name: "Sculk"
+    description: "高后坐力步枪"
     category: RIFLE
     price: 2600
     damage: 19
@@ -207,6 +217,7 @@ weapons:
 
   furnance:
     name: "Furnance"
+    description: "连发步枪"
     category: RIFLE
     price: 2800
     damage: 16
@@ -227,6 +238,7 @@ weapons:
 
   creeper47:
     name: "Creeper-47"
+    description: "2t 主力步枪"
     category: RIFLE
     price: 3200
     damage: 16
@@ -245,6 +257,7 @@ weapons:
 
   kravager:
     name: "Kravager"
+    description: "远距离步枪"
     category: RIFLE
     price: 3200
     damage: 13
@@ -264,6 +277,7 @@ weapons:
   # ---------------- 轻机枪（音效：爆炸） ----------------
   nether:
     name: "Nether"
+    description: "轻机枪"
     category: LMG
     price: 2000
     damage: 6             # 用户裁定：6 伤、FAR 衰减
@@ -282,6 +296,7 @@ weapons:
 
   quartz191:
     name: "Quartz-191"
+    description: "轻机枪"
     category: LMG
     price: 3500
     damage: 8
@@ -301,6 +316,7 @@ weapons:
   # ---------------- 狙击步枪（音效：爆炸 + 命中叠加 breeze.jump） ----------------
   bridgekeeper:
     name: "BridgeKeeper"
+    description: "狙击步枪"
     category: SNIPER
     price: 3000
     damage: 20
@@ -319,6 +335,7 @@ weapons:
 
   illusioner700:
     name: "Illusioner-700"
+    description: "开镜狙击步枪"
     category: SNIPER
     price: 1600
     damage: 18
@@ -337,6 +354,7 @@ weapons:
 
   fortune:
     name: "Fortune"
+    description: "狙击步枪"
     category: SNIPER
     price: 2000
     damage: 20
@@ -355,6 +373,7 @@ weapons:
 
   awither:
     name: "A-Wither"
+    description: "真开镜狙击步枪"
     category: SNIPER
     price: 4000
     damage: 40
@@ -374,6 +393,7 @@ weapons:
   # ---------------- 霰弹枪（音效：末影龙受伤；60° 锥形；8 格；无爆头） ----------------
   magma1014:
     name: "Magma-1014"
+    description: "霰弹枪"
     category: SHOTGUN
     price: 1200
     damage: 20
@@ -394,6 +414,7 @@ weapons:
 
   evoker8:
     name: "Evoker-8"
+    description: "霰弹枪"
     category: SHOTGUN
     price: 1800
     damage: 10

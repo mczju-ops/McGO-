@@ -1,6 +1,7 @@
 package io.mczju.mcgo.ui;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.economy.GoCoinService;
 import io.mczju.mcgo.economy.ShopCatalog;
 import io.mczju.mcgo.economy.ShopService;
@@ -15,7 +16,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-/** 局外商店：54 格、三页签、左键买/装备、右键预览、二次确认。 */
+import java.util.ArrayList;
+import java.util.List;
+
+/** 局外外观商店：顶部三页签（弹道/命中特效/近战武器皮肤），左键买/装备、右键预览。 */
 public final class ShopMenu {
 
     private static final ShopCatalog.Category[] TABS = {
@@ -34,39 +38,41 @@ public final class ShopMenu {
     public static void open(Player player, ShopCatalog.Category category) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         ShopService shop = plugin == null ? null : plugin.shopService();
-        if (shop == null) {
-            player.sendMessage(Component.text("商店尚未加载。", NamedTextColor.RED));
+        Messages m = plugin == null ? null : plugin.messages();
+        if (shop == null || m == null) {
+            message(player, m, "shop.not-loaded");
             return;
         }
         McGOPlayerData data = shop.data(player);
         if (data == null) {
-            player.sendMessage(Component.text("玩家档案未加载。", NamedTextColor.RED));
+            message(player, m, "shop.no-profile");
             return;
         }
         GoCoinService coins = plugin.goCoins();
         if (coins == null) {
-            player.sendMessage(Component.text("Go 币服务尚未加载。", NamedTextColor.RED));
+            message(player, m, "shop.no-coins-service");
             return;
         }
+        long balance = coins.balance(player.getUniqueId());
         McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.SHOP, null, null);
         holder.category(category.name());
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                Component.text("商店 · Go币 " + format(coins.balance(player.getUniqueId())),
-                        NamedTextColor.GOLD, TextDecoration.BOLD));
+                m.text("shop.title", "balance", format(balance)));
         holder.setInventory(inventory);
         for (int slot = 0; slot < 54; slot++) {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
+        // 顶部页签：0 弹道 / 1 命中特效 / 2 近战武器皮肤。
         for (int i = 0; i < TABS.length; i++) {
             ShopCatalog.Category tab = TABS[i];
-            inventory.setItem(i, GuiItems.button(
-                    tab == category ? Material.ENCHANTED_BOOK : Material.BOOK,
-                    tabName(tab), tab == category ? NamedTextColor.GOLD : NamedTextColor.WHITE,
-                    "点击切换页签"));
+            boolean selected = tab == category;
+            inventory.setItem(i, GuiItems.item(
+                    selected ? Material.ENCHANTED_BOOK : Material.BOOK,
+                    m.text(tabKey(tab)),
+                    selected ? m.text("shop.hint-switch") : m.text("shop.hint-switch")));
         }
-        inventory.setItem(8, GuiItems.button(Material.GOLD_INGOT,
-                "Go 币 " + format(coins.balance(player.getUniqueId())), NamedTextColor.GOLD,
-                "来源：完成对局 / 获胜 / FFA 在线"));
+        inventory.setItem(8, GuiItems.item(Material.GOLD_INGOT,
+                m.text("shop.balance", "balance", format(balance))));
 
         int slot = 9;
         for (ShopCatalog.ShopItem item : shop.catalog().items(category)) {
@@ -76,38 +82,44 @@ public final class ShopMenu {
             holder.offers().put(slot, item.id());
             boolean owned = shop.owns(data, item);
             boolean equipped = isEquipped(data, item);
-            String status;
-            if (equipped) {
-                status = "已装备";
-            } else if (owned) {
-                status = "已拥有（左键装备）";
-            } else if (item.price() > coins.balance(player.getUniqueId())) {
-                status = "Go 币不足（还差 " + (item.price() - coins.balance(player.getUniqueId())) + "）";
-            } else {
-                status = "左键购买";
+            boolean insufficient = !owned && item.price() > balance;
+            List<Component> lore = new ArrayList<>();
+            lore.add(m.text("shop.item.tier",
+                    "tier", item.tier().name(),
+                    "price", item.price() == 0 ? m.raw("shop.item.default-price") : item.price() + " Go 币"));
+            if (item.description() != null && !item.description().isBlank()) {
+                lore.add(m.text("shop.item.description", "description", item.description()));
             }
+            if (equipped) {
+                lore.add(m.text("shop.status.equipped"));
+            } else if (owned) {
+                lore.add(m.text("shop.status.owned"));
+            } else if (insufficient) {
+                lore.add(m.text("shop.status.no-coins",
+                        "missing", String.valueOf(item.price() - balance)));
+            } else {
+                lore.add(m.text("shop.status.buy"));
+            }
+            lore.add(m.text("shop.status.preview"));
+            NamedTextColor color = equipped || owned ? NamedTextColor.GREEN
+                    : insufficient ? NamedTextColor.GRAY : NamedTextColor.WHITE;
             Material icon = shop.shopIcon(item).getType();
-            NamedTextColor nameColor = equipped || owned ? NamedTextColor.GREEN
-                    : (item.price() > coins.balance(player.getUniqueId())
-                    ? NamedTextColor.GRAY : NamedTextColor.WHITE);
-            inventory.setItem(slot, GuiItems.item(icon, item.name(), nameColor,
-                    item.tier().name() + "  ·  " + (item.price() == 0 ? "默认" : item.price() + " Go 币"),
-                    item.description() == null || item.description().isBlank() ? "" : item.description(),
-                    status,
-                    "右键预览"));
+            inventory.setItem(slot, GuiItems.item(icon,
+                    Component.text(item.name(), color, TextDecoration.BOLD), lore));
             slot++;
         }
-        inventory.setItem(49, GuiItems.button(Material.SPYGLASS, "预览当前页签", NamedTextColor.AQUA,
-                "右键商品可单独预览"));
-        inventory.setItem(53, GuiItems.button(Material.ARROW, "关闭", NamedTextColor.WHITE,
-                "返回游戏"));
+        inventory.setItem(49, GuiItems.item(Material.SPYGLASS, m.text("shop.preview"),
+                m.text("shop.preview-hint")));
+        inventory.setItem(53, GuiItems.item(Material.ARROW, m.text("shop.close"),
+                m.text("shop.close-hint")));
         player.openInventory(inventory);
     }
 
     public static void handleClick(Player player, McGoMenuHolder holder, int slot, boolean rightClick) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         ShopService shop = plugin == null ? null : plugin.shopService();
-        if (shop == null) {
+        Messages m = plugin == null ? null : plugin.messages();
+        if (shop == null || m == null) {
             player.closeInventory();
             return;
         }
@@ -162,10 +174,10 @@ public final class ShopMenu {
             open(player, category);
             return;
         }
-        if (item.price() > plugin.goCoins().balance(player.getUniqueId())) {
-            player.sendMessage(Component.text("Go 币不足（还差 "
-                    + (item.price() - plugin.goCoins().balance(player.getUniqueId())) + "）",
-                    NamedTextColor.RED));
+        long balance = plugin.goCoins() == null ? 0 : plugin.goCoins().balance(player.getUniqueId());
+        if (item.price() > balance) {
+            player.sendMessage(m.text("shop.status.no-coins",
+                    "missing", String.valueOf(item.price() - balance)));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.8f);
             return;
         }
@@ -174,30 +186,32 @@ public final class ShopMenu {
 
     private static void openConfirm(Player player, ShopCatalog.ShopItem item,
                                     ShopCatalog.Category category) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        Messages m = plugin == null ? null : plugin.messages();
+        if (plugin == null || plugin.goCoins() == null || m == null) {
+            message(player, m, "shop.no-coins-service");
+            player.closeInventory();
+            return;
+        }
         McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.SHOP_CONFIRM, null, null);
         holder.category(category.name());
         holder.offerId(item.id());
         Inventory inventory = Bukkit.createInventory(holder, 27,
-                Component.text("确认购买 · " + item.name(), NamedTextColor.GOLD, TextDecoration.BOLD));
+                m.text("shop.confirm.title", "item", item.name()));
         holder.setInventory(inventory);
         for (int slot = 0; slot < 27; slot++) {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
-        McGOPlugin plugin = McGOPlugin.getInstance();
-        if (plugin == null || plugin.goCoins() == null) {
-            player.sendMessage(Component.text("Go 币服务尚未加载。", NamedTextColor.RED));
-            player.closeInventory();
-            return;
-        }
         long balance = plugin.goCoins().balance(player.getUniqueId());
-        inventory.setItem(13, GuiItems.item(Material.GOLD_INGOT, item.name(), NamedTextColor.GOLD,
-                "价格  " + item.price() + " Go 币",
-                "余额  " + balance,
-                "购买后永久拥有，可随时切换"));
-        inventory.setItem(11, GuiItems.button(Material.LIME_CONCRETE, "确认购买", NamedTextColor.GREEN,
-                "扣除 " + item.price() + " Go 币"));
-        inventory.setItem(15, GuiItems.button(Material.RED_CONCRETE, "取消", NamedTextColor.RED,
-                "不购买，返回商店"));
+        inventory.setItem(13, GuiItems.item(Material.GOLD_INGOT,
+                Component.text(item.name(), NamedTextColor.GOLD, TextDecoration.BOLD),
+                m.text("shop.confirm.price", "price", String.valueOf(item.price())),
+                m.text("shop.confirm.balance", "balance", format(balance)),
+                m.text("shop.confirm.note")));
+        inventory.setItem(11, GuiItems.item(Material.LIME_CONCRETE, m.text("shop.confirm.buy"),
+                m.text("shop.confirm.buy-hint", "price", String.valueOf(item.price()))));
+        inventory.setItem(15, GuiItems.item(Material.RED_CONCRETE, m.text("shop.confirm.cancel"),
+                m.text("shop.confirm.cancel-hint")));
         player.openInventory(inventory);
     }
 
@@ -260,12 +274,16 @@ public final class ShopMenu {
         };
     }
 
-    private static String tabName(ShopCatalog.Category category) {
+    private static String tabKey(ShopCatalog.Category category) {
         return switch (category) {
-            case TRAIL -> "拖尾";
-            case HIT -> "命中特效";
-            case KNIFE -> "小刀";
+            case TRAIL -> "shop.tab.trail";
+            case HIT -> "shop.tab.hit";
+            case KNIFE -> "shop.tab.knife";
         };
+    }
+
+    private static void message(Player player, Messages messages, String key) {
+        player.sendMessage(messages == null ? Component.text(key) : messages.text(key));
     }
 
     private static String format(long value) {

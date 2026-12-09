@@ -3,6 +3,7 @@ package io.mczju.mcgo.weapon;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.combat.CombatMath;
+import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.combat.DamageService;
 import io.mczju.mcgo.economy.ShopCatalog;
 import io.mczju.mcgo.economy.ShopService;
@@ -136,7 +137,7 @@ public final class WeaponService implements Listener {
         if (spec.isSpyglassScope()) {
             scoped.add(player.getUniqueId());
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.7f, 1.0f);
-            player.sendActionBar(Component.text("开镜  ·  松手开火", NamedTextColor.AQUA));
+            player.sendActionBar(message("weapon.actionbar.spyglass"));
             return;
         }
 
@@ -360,8 +361,8 @@ public final class WeaponService implements Listener {
         items.updateLore(stack, spec, ammo - 1, scoped.contains(player.getUniqueId()));
         // 不要 setItemInMainHand：ItemStack 是背包镜像，原地改 meta 即可；
         // 每发刷新物品会清掉客户端的 using 状态，射速被锁到 ~4 发/秒（ACP 同样不刷新）。
-        player.sendActionBar(Component.text("弹药  " + (ammo - 1) + " / " + spec.magazine(),
-                ammo - 1 <= 2 ? NamedTextColor.RED : NamedTextColor.WHITE));
+        player.sendActionBar(message(ammo - 1 <= 2 ? "weapon.actionbar.ammo-low" : "weapon.actionbar.ammo",
+                "ammo", String.valueOf(ammo - 1), "magazine", String.valueOf(spec.magazine())));
         shoot(player, spec);
         recoil(player, spec);
     }
@@ -374,7 +375,7 @@ public final class WeaponService implements Listener {
         }
         int ammo = items.ammo(stack);
         if (ammo >= spec.magazine()) {
-            player.sendActionBar(Component.text("弹药已满", NamedTextColor.GRAY));
+            player.sendActionBar(message("weapon.actionbar.ammo-full"));
             return;
         }
         boolean shellByShell = "SHELL".equalsIgnoreCase(spec.reloadMode());
@@ -383,7 +384,8 @@ public final class WeaponService implements Listener {
             return;
         }
         player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_MIDDLE, 0.6f, 1.0f);
-        player.sendActionBar(Component.text(shellByShell ? "装填一发…" : "换弹中…", NamedTextColor.YELLOW));
+        player.sendActionBar(message(shellByShell
+                ? "weapon.actionbar.shell-by-shell" : "weapon.actionbar.reloading"));
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             reloadTasks.remove(uuid);
             if (!player.isOnline()) {
@@ -396,8 +398,8 @@ public final class WeaponService implements Listener {
             items.setAmmo(current, targetAmmo);
             items.updateLore(current, spec, targetAmmo, scoped.contains(uuid));
             player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.0f);
-            player.sendActionBar(Component.text("弹药  " + targetAmmo + " / " + spec.magazine(),
-                    NamedTextColor.WHITE));
+            player.sendActionBar(message("weapon.actionbar.ammo",
+                    "ammo", String.valueOf(targetAmmo), "magazine", String.valueOf(spec.magazine())));
         }, spec.reloadTicks());
         reloadTasks.put(uuid, task);
     }
@@ -451,7 +453,7 @@ public final class WeaponService implements Listener {
         items.updateLore(stack, spec, items.ammo(stack), nowScoped);
         player.getInventory().setItemInMainHand(stack);
         player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.5f, nowScoped ? 1.4f : 0.8f);
-        player.sendActionBar(Component.text(nowScoped ? "已开镜" : "已收镜", NamedTextColor.AQUA));
+        player.sendActionBar(message(nowScoped ? "weapon.actionbar.scoped" : "weapon.actionbar.unscoped"));
     }
 
     // ------------------------------------------------------------------
@@ -829,6 +831,11 @@ public final class WeaponService implements Listener {
             case "bridgekeeper", "illusioner700", "fortune", "awither" -> 3.5f;
             default -> 1.0f;
         };
+    }
+
+    private Component message(String key, String... replacements) {
+        Messages messages = plugin.messages();
+        return messages == null ? Component.text(key) : messages.text(key, replacements);
     }
 
     private void playEmpty(Player player) {

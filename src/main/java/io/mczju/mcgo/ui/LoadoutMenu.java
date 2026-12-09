@@ -1,6 +1,7 @@
 package io.mczju.mcgo.ui;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.weapon.WeaponSpec;
 import net.kyori.adventure.text.Component;
@@ -23,13 +24,16 @@ public final class LoadoutMenu {
         if (plugin == null || plugin.weapons() == null || session == null) {
             return;
         }
+        Messages m = plugin.messages();
+        if (m == null) {
+            return;
+        }
         if (!session.isAwaitingLoadout(player.getUniqueId())) {
-            player.sendMessage(Component.text("只能在等待区/选枪阶段更换武器。", NamedTextColor.YELLOW));
+            player.sendMessage(m.text("loadout.only-waiting"));
             return;
         }
         McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.LOADOUT, session.game(), null);
-        Inventory inventory = Bukkit.createInventory(holder, 54,
-                Component.text("选择武器", NamedTextColor.GOLD, TextDecoration.BOLD));
+        Inventory inventory = Bukkit.createInventory(holder, 54, m.text("loadout.title"));
         holder.setInventory(inventory);
         for (int slot = 0; slot < 54; slot++) {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
@@ -41,17 +45,20 @@ public final class LoadoutMenu {
             }
             holder.offers().put(slot, spec.id());
             boolean selected = spec.id().equals(holder.offerId());
-            inventory.setItem(slot, GuiItems.item(icon(spec), spec.name(),
-                    selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
-                    spec.category() + "  ·  " + spec.fireInterval() + "t  ·  伤害 "
-                            + String.format("%.1f", spec.damage()),
-                    selected ? "已选择" : "左键选择"));
+            inventory.setItem(slot, GuiItems.item(icon(spec),
+                    Component.text(spec.name(), selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
+                            TextDecoration.BOLD),
+                    m.text("loadout.item-line",
+                            "category", spec.category(),
+                            "interval", String.valueOf(spec.fireInterval()),
+                            "damage", String.format("%.1f", spec.damage())),
+                    selected ? m.text("loadout.selected") : m.text("loadout.select")));
             slot++;
         }
-        inventory.setItem(49, GuiItems.button(Material.LIME_CONCRETE, "确认出战", NamedTextColor.GREEN,
-                holder.offerId() == null ? "先选择一把武器" : "传送到随机战斗出生点"));
-        inventory.setItem(53, GuiItems.button(Material.ARROW, "关闭", NamedTextColor.GRAY,
-                "之后可用 /mcgo loadout 再打开"));
+        inventory.setItem(49, GuiItems.item(Material.LIME_CONCRETE, m.text("loadout.confirm"),
+                holder.offerId() == null ? m.text("loadout.need-select") : m.text("loadout.confirm-hint")));
+        inventory.setItem(53, GuiItems.item(Material.ARROW, m.text("loadout.close"),
+                m.text("loadout.close-hint")));
         player.openInventory(inventory);
     }
 
@@ -87,20 +94,27 @@ public final class LoadoutMenu {
         if (plugin == null || plugin.weapons() == null || holder.getInventory() == null) {
             return;
         }
+        Messages m = plugin.messages();
+        if (m == null) {
+            return;
+        }
         for (var entry : holder.offers().entrySet()) {
             WeaponSpec spec = plugin.weapons().weapon(entry.getValue());
             if (spec == null) {
                 continue;
             }
             boolean selected = spec.id().equals(selectedId);
-            holder.getInventory().setItem(entry.getKey(), GuiItems.item(icon(spec), spec.name(),
-                    selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
-                    spec.category() + "  ·  " + spec.fireInterval() + "t  ·  伤害 "
-                            + String.format("%.1f", spec.damage()),
-                    selected ? "已选择" : "左键选择"));
+            holder.getInventory().setItem(entry.getKey(), GuiItems.item(icon(spec),
+                    Component.text(spec.name(), selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
+                            TextDecoration.BOLD),
+                    m.text("loadout.item-line",
+                            "category", spec.category(),
+                            "interval", String.valueOf(spec.fireInterval()),
+                            "damage", String.format("%.1f", spec.damage())),
+                    selected ? m.text("loadout.selected") : m.text("loadout.select")));
         }
-        holder.getInventory().setItem(49, GuiItems.button(Material.LIME_CONCRETE, "确认出战",
-                NamedTextColor.GREEN, "传送到随机战斗出生点"));
+        holder.getInventory().setItem(49, GuiItems.item(Material.LIME_CONCRETE,
+                m.text("loadout.confirm"), m.text("loadout.confirm-hint")));
     }
 
     private static Material icon(WeaponSpec spec) {

@@ -93,8 +93,8 @@ public final class ShopService {
             return true;
         }
         if (!goCoins.spend(player.getUniqueId(), item.price(), "购买 " + item.name())) {
-            player.sendMessage(Component.text("Go 币不足（还差 " + (item.price() - goCoins.balance(player.getUniqueId()))
-                    + "）", NamedTextColor.RED));
+            player.sendMessage(plugin.messages().text("shop.insufficient",
+                    "missing", String.valueOf(item.price() - goCoins.balance(player.getUniqueId()))));
             return false;
         }
         switch (item.category()) {
@@ -113,7 +113,7 @@ public final class ShopService {
             return;
         }
         if (!owns(data, item)) {
-            player.sendMessage(Component.text("你还没有这个外观。", NamedTextColor.RED));
+            player.sendMessage(plugin.messages().text("shop.not-owned"));
             return;
         }
         switch (item.category()) {
@@ -123,7 +123,7 @@ public final class ShopService {
         }
         data.touch();
         goCoins.save(player.getUniqueId());
-        player.sendMessage(Component.text("已装备 " + item.name(), NamedTextColor.GREEN));
+        player.sendMessage(plugin.messages().text("shop.equipped", "item", item.name()));
     }
 
     public void preview(Player player, ShopCatalog.ShopItem item) {

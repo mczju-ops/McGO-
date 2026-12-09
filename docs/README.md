@@ -41,6 +41,8 @@
 - [`data/falloff.yml`](data/falloff.yml) — 近/中/远/霰弹的阶梯衰减（默认值 = 草案，可按地图覆盖）
 - [`data/round-rules.yml`](data/round-rules.yml) — 回合时长、经济公式、购买阶段、对局增益（占位，按 §02/§07 填写）
 - [`data/shop.yml`](data/shop.yml) — 局外商店商品/价格/粒子/小刀皮肤唯一来源（M5 读取）
+- [`messages.yml`](../src/main/resources/messages.yml) — 玩家可见 UI/HUD/击杀播报文案（MiniMessage；启动时只补缺失键）
+- [`data/weapons.yml`](data/weapons.yml) — 每把枪的 `description` 也在这里编辑
 
 ## 调研底稿
 

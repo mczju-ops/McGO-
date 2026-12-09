@@ -5,6 +5,7 @@ import com.github.mczjuops.mczjugamecore.game.GameState;
 import com.github.mczjuops.mczjugamecore.game.kit.hud.Sidebar;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.player.McGOPlayerData;
 import io.mczju.mcgo.weapon.WeaponSpec;
 import net.kyori.adventure.text.Component;
@@ -236,25 +237,28 @@ public final class MatchSession {
         String victimName = victimPlayer == null ? "玩家" : victimPlayer.getName();
         Component line;
         if (killer == null || killer.equals(victim)) {
-            line = Component.text("[自杀] ", NamedTextColor.GRAY)
+            line = tr("kill.self")
                     .append(Component.text(victimName, NamedTextColor.WHITE))
-                    .append(Component.text(" 掉出了世界", NamedTextColor.GRAY));
+                    .append(tr("kill.fell"));
         } else {
             Player killerPlayer = Bukkit.getPlayer(killer);
             String killerName = killerPlayer == null ? "玩家" : killerPlayer.getName();
             TeamColor killerTeam = teams.get(killer);
             TeamColor victimTeam = teams.get(victim);
-            String weaponName = weapon == null || weapon.isBlank() ? "未知" : weapon;
-            String icon = "小刀".equals(weaponName) ? "◈ " : (isExplosiveName(weaponName) ? "✹ " : "");
-            Component linePart = Component.text("[击杀] ", NamedTextColor.GRAY)
-                    .append(Component.text(killerName, killerTeam == null ? NamedTextColor.WHITE : killerTeam.color()))
-                    .append(Component.text(" ▸ ", NamedTextColor.DARK_GRAY))
+            String weaponName = weapon == null || weapon.isBlank() ? trRaw("kill.unknown-weapon") : weapon;
+            String icon = "小刀".equals(weaponName) ? trRaw("kill.knife-icon")
+                    : (isExplosiveName(weaponName) ? trRaw("kill.explosive-icon") : "");
+            Component linePart = tr("kill.prefix")
+                    .append(Component.text(killerName,
+                            killerTeam == null ? NamedTextColor.WHITE : killerTeam.color()))
+                    .append(tr("kill.arrow"))
                     .append(Component.text(icon + weaponName, NamedTextColor.WHITE));
             if (headshot) {
-                linePart = linePart.append(Component.text(" ▸ 爆头", NamedTextColor.GOLD));
+                linePart = linePart.append(tr("kill.headshot"));
             }
             line = linePart.append(Component.text(" ", NamedTextColor.GRAY))
-                    .append(Component.text(victimName, victimTeam == null ? NamedTextColor.WHITE : victimTeam.color()));
+                    .append(Component.text(victimName,
+                            victimTeam == null ? NamedTextColor.WHITE : victimTeam.color()));
         }
         for (PlayerExt ext : players()) {
             ext.player().sendMessage(line);
@@ -1442,7 +1446,7 @@ public final class MatchSession {
 
     private void ensureSidebar() {
         nameTagsDirty = true;
-        String title = "<gold><b>⚔ McGO · " + modeName() + "</b></gold>";
+        String title = trRaw("match.sidebar.title", "mode", modeName());
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
             if (!sidebars.containsKey(uuid)) {
@@ -1668,7 +1672,7 @@ public final class MatchSession {
             awaitingLoadout.add(player.getUniqueId());
             openLoadout(player);
         }
-        player.sendActionBar(Component.text("已复活", NamedTextColor.GREEN));
+        player.sendActionBar(tr("match.actionbar.respawned"));
     }
 
     /** 打开 FFA/TDM 的免费选枪界面；选完后才传送到战斗出生点。 */
@@ -1720,7 +1724,7 @@ public final class MatchSession {
         }
         markSpawnProtected(player.getUniqueId(), 30);
         player.closeInventory();
-        player.sendActionBar(Component.text("已选择 " + spec.name(), NamedTextColor.GREEN));
+        player.sendActionBar(tr("match.actionbar.selected", "weapon", spec.name()));
         updateSidebar();
     }
 
@@ -1761,7 +1765,7 @@ public final class MatchSession {
                 plugin.armorService().apply(player, team);
             }
         }
-        player.sendActionBar(Component.text("准备阶段", NamedTextColor.GOLD));
+        player.sendActionBar(tr("match.actionbar.prepare"));
     }
 
     private void refillAmmo(McGOPlugin plugin, Player player) {
@@ -1936,7 +1940,7 @@ public final class MatchSession {
 
     /** 低血量：屏幕边缘红粒子 + 心跳；只用本人客户端粒子。 */
     private void lowHealthFeedback(Player player) {
-        player.sendActionBar(Component.text("生命值低！", NamedTextColor.RED));
+        player.sendActionBar(tr("match.actionbar.low-health"));
         Location eye = player.getEyeLocation();
         Vector forward = eye.getDirection();
         Vector right = forward.clone().crossProduct(new Vector(0, 1, 0));
@@ -1954,78 +1958,119 @@ public final class MatchSession {
         player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.35f, 1.15f);
     }
 
+    private Component tr(String key, String... replacements) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        Messages messages = plugin == null ? null : plugin.messages();
+        return messages == null ? Component.text(key) : messages.text(key, replacements);
+    }
+
+    private String trRaw(String key, String... replacements) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        Messages messages = plugin == null ? null : plugin.messages();
+        if (messages == null) {
+            return key;
+        }
+        String raw = messages.raw(key);
+        if (raw == null) {
+            return key;
+        }
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            raw = raw.replace("{" + replacements[i] + "}", replacements[i + 1]);
+        }
+        return raw;
+    }
+
     private List<Component> buildSidebarLines(UUID uuid) {
         List<Component> lines = new ArrayList<>();
         if (isFfa()) {
-            lines.add(Component.text("击杀 " + killsOf(uuid) + " · 第 1", NamedTextColor.WHITE));
+            lines.add(tr("match.sidebar.kill", "kills", String.valueOf(killsOf(uuid))));
             lines.add(Sidebar.divider());
             if (awaitingLoadout.contains(uuid)) {
-                lines.add(Component.text("选择武器中…", NamedTextColor.GOLD));
+                lines.add(tr("match.sidebar.choosing"));
             } else if (dead.contains(uuid)) {
-                lines.add(Component.text("重生中…", NamedTextColor.GRAY));
+                lines.add(tr("match.sidebar.respawning"));
             } else {
-                lines.add(Component.text("死亡 " + deathsOf(uuid) + " · 在线 " + players().size(),
-                        NamedTextColor.GRAY));
+                lines.add(tr("match.sidebar.deaths",
+                        "deaths", String.valueOf(deathsOf(uuid)),
+                        "online", String.valueOf(players().size())));
             }
             return lines;
         }
         if (isDefuse()) {
-            lines.add(Component.text("红 ", NamedTextColor.RED)
-                    .append(Component.text(redWins, NamedTextColor.RED))
-                    .append(Component.text("  :  ", NamedTextColor.GRAY))
-                    .append(Component.text(blueWins, NamedTextColor.BLUE))
-                    .append(Component.text(" 蓝", NamedTextColor.BLUE)));
-            lines.add(Component.text(totalRounds() + "局 " + winRounds() + " 胜 · 第 "
-                    + roundNumber + " 回合", NamedTextColor.GRAY));
+            lines.add(tr("match.sidebar.score",
+                    "red", String.valueOf(redWins), "blue", String.valueOf(blueWins)));
+            lines.add(tr("match.sidebar.round",
+                    "rounds", String.valueOf(totalRounds()),
+                    "wins", String.valueOf(winRounds()),
+                    "round", String.valueOf(roundNumber)));
             lines.add(Sidebar.divider());
             TeamColor mine = teams.get(uuid);
             boolean watching = spectators.contains(uuid);
-            String role = watching ? "观战" : (mine == null ? "未分队" : (mine == attackTeam ? "进攻" : "防守"));
-            lines.add(Component.text("你是 " + (watching ? "观战者"
-                            : (mine == null ? "未分队" : mine.displayName()))
-                    + " · " + role, mine == null ? NamedTextColor.GRAY : mine.color()));
-            lines.add(Component.text("存活 " + aliveCount() + " / " + rosterCount(), NamedTextColor.GRAY));
+            String team = watching ? trRaw("match.sidebar.roles.spectator")
+                    : mine == null ? trRaw("match.sidebar.roles.unassigned")
+                    : trRaw(mine == TeamColor.RED ? "team.red" : "team.blue");
+            String role = watching ? trRaw("match.sidebar.roles.spectator")
+                    : mine == null ? trRaw("match.sidebar.roles.unassigned")
+                    : trRaw(mine == attackTeam ? "match.sidebar.roles.attacking" : "match.sidebar.roles.defending");
+            lines.add(trRawComponent("match.sidebar.role", "team", team, "role", role));
+            lines.add(tr("match.sidebar.alive",
+                    "alive", String.valueOf(aliveCount()), "roster", String.valueOf(rosterCount())));
             lines.add(Sidebar.divider());
-            lines.add(Component.text("金币 " + moneyOf(uuid), NamedTextColor.GOLD));
-            lines.add(Component.text("击杀 " + killsOf(uuid) + "   死亡 " + deathsOf(uuid),
-                    NamedTextColor.WHITE));
+            lines.add(tr("match.sidebar.coins", "coins", String.valueOf(moneyOf(uuid))));
+            lines.add(tr("match.sidebar.kd",
+                    "kills", String.valueOf(killsOf(uuid)), "deaths", String.valueOf(deathsOf(uuid))));
             lines.add(Sidebar.divider());
             lines.add(timerLine());
             return lines;
         }
-        lines.add(Component.text("红 ", NamedTextColor.RED)
-                .append(Component.text(teamKills(TeamColor.RED), NamedTextColor.RED))
-                .append(Component.text("  :  ", NamedTextColor.GRAY))
-                .append(Component.text(teamKills(TeamColor.BLUE), NamedTextColor.BLUE))
-                .append(Component.text(" 蓝", NamedTextColor.BLUE)));
-        lines.add(Component.text("剩余 " + formatSeconds(remainingSeconds(roundDeadlineTick)),
-                NamedTextColor.GRAY));
+        lines.add(tr("match.sidebar.score",
+                "red", String.valueOf(teamKills(TeamColor.RED)),
+                "blue", String.valueOf(teamKills(TeamColor.BLUE))));
+        lines.add(tr("match.sidebar.remaining",
+                "time", formatSeconds(remainingSeconds(roundDeadlineTick))));
         lines.add(Sidebar.divider());
-        lines.add(Component.text("击杀 " + killsOf(uuid) + "   死亡 " + deathsOf(uuid),
-                NamedTextColor.WHITE));
-        lines.add(Component.text("存活 " + aliveCount() + " / " + rosterCount(), NamedTextColor.GRAY));
+        lines.add(tr("match.sidebar.kd",
+                "kills", String.valueOf(killsOf(uuid)), "deaths", String.valueOf(deathsOf(uuid))));
+        lines.add(tr("match.sidebar.alive",
+                "alive", String.valueOf(aliveCount()), "roster", String.valueOf(rosterCount())));
         lines.add(Sidebar.divider());
-        lines.add(Component.text("击杀目标 不限", NamedTextColor.GRAY));
+        lines.add(tr("match.sidebar.target"));
         return lines;
+    }
+
+    private Component trRawComponent(String key, String... replacements) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        Messages messages = plugin == null ? null : plugin.messages();
+        if (messages == null) {
+            return Component.text(key);
+        }
+        String raw = messages.raw(key);
+        if (raw == null) {
+            return Component.text(key);
+        }
+        for (int i = 0; i + 1 < replacements.length; i += 2) {
+            raw = raw.replace("{" + replacements[i] + "}", replacements[i + 1]);
+        }
+        return messages.text(key, replacements);
     }
 
     private Component timerLine() {
         if (phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP) {
-            return Component.text("购买 " + formatSeconds(remainingSeconds(phaseDeadlineTick)),
-                    NamedTextColor.GOLD);
+            return tr("match.sidebar.buy",
+                    "time", formatSeconds(remainingSeconds(phaseDeadlineTick)));
         }
         if (phase == MatchPhase.ROUND_END) {
-            return Component.text("回合结束 " + formatSeconds(remainingSeconds(phaseDeadlineTick)),
-                    NamedTextColor.GRAY);
+            return tr("match.sidebar.round-end",
+                    "time", formatSeconds(remainingSeconds(phaseDeadlineTick)));
         }
         if (phase == MatchPhase.ENDED) {
-            return Component.text("对局结束", NamedTextColor.GRAY);
+            return tr("match.sidebar.ended");
         }
         if (bombPlanted) {
-            return Component.text("已安放炸弹 " + formatSeconds(bombSecondsLeft), NamedTextColor.RED);
+            return tr("match.sidebar.bomb", "time", formatSeconds(bombSecondsLeft));
         }
-        return Component.text("本回合剩余 " + formatSeconds(remainingSeconds(roundDeadlineTick)),
-                NamedTextColor.GRAY);
+        return tr("match.sidebar.round-left",
+                "time", formatSeconds(remainingSeconds(roundDeadlineTick)));
     }
 
     private int aliveCount() {
@@ -2076,9 +2121,9 @@ public final class MatchSession {
 
     private String modeName() {
         return switch (mode().toUpperCase()) {
-            case "FFA" -> "个人死斗";
-            case "DEFUSE" -> "爆破";
-            default -> "团队死斗";
+            case "FFA" -> trRaw("match.mode.ffa");
+            case "DEFUSE" -> trRaw("match.mode.defuse");
+            default -> trRaw("match.mode.tdm");
         };
     }
 

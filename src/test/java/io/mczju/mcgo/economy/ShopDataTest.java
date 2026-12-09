@@ -26,6 +26,7 @@ class ShopDataTest {
             assertNotNull(category, "商品 " + id + " 缺 category");
             assertNotNull(item.getString("name"), "商品 " + id + " 缺 name");
             assertNotNull(item.getString("tier"), "商品 " + id + " 缺 tier");
+            assertNotNull(item.getString("description"), "商品 " + id + " 缺 description");
             assertTrue(item.contains("price"), "商品 " + id + " 缺 price");
             if ("TRAIL".equals(category) || "HIT".equals(category)) {
                 assertNotNull(item.getString("particle"), "商品 " + id + " 缺 particle");

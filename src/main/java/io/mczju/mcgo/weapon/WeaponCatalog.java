@@ -85,7 +85,8 @@ public final class WeaponCatalog {
                     w.getDouble("cone-range", 8.0),
                     w.getString("scope", "NONE"),
                     w.getInt("burst-count", 0),
-                    w.getInt("burst-cooldown", 0)
+                    w.getInt("burst-cooldown", 0),
+                    w.getString("description", "")
             );
             if (spec.damage() <= 0) {
                 throw new IllegalStateException("武器 " + id + " 的 damage 必须 > 0");

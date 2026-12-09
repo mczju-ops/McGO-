@@ -17,13 +17,25 @@ public final class GuiItems {
     }
 
     public static ItemStack item(Material material, String name, NamedTextColor color, String... lore) {
-        ItemStack stack = new ItemStack(material);
-        ItemMeta meta = stack.getItemMeta();
-        meta.displayName(Component.text(name, color, TextDecoration.BOLD)
-                .decoration(TextDecoration.ITALIC, false));
         List<Component> lines = new ArrayList<>();
         for (String line : lore) {
             lines.add(Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        }
+        return item(material, Component.text(name, color, TextDecoration.BOLD), lines);
+    }
+
+    /** 配置文案版本：名称/描述可带 MiniMessage 颜色。 */
+    public static ItemStack item(Material material, Component name, Component... lore) {
+        return item(material, name, List.of(lore));
+    }
+
+    public static ItemStack item(Material material, Component name, List<Component> lore) {
+        ItemStack stack = new ItemStack(material);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(name.decoration(TextDecoration.ITALIC, false));
+        List<Component> lines = new ArrayList<>();
+        for (Component line : lore) {
+            lines.add(line.decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lines);
         stack.setItemMeta(meta);

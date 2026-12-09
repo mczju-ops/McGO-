@@ -27,7 +27,8 @@ public record WeaponSpec(
         double coneRange,
         String scope,
         int burstCount,
-        int burstCooldown
+        int burstCooldown,
+        String description
 ) {
 
     public boolean isShotgun() {

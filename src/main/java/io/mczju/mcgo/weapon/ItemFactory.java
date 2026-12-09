@@ -155,17 +155,34 @@ public final class ItemFactory {
     public void updateLore(ItemStack stack, WeaponSpec spec, int ammo, boolean scoped) {
         ItemMeta meta = stack.getItemMeta();
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text("伤害  " + trim(spec.damage())
-                + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
-                NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text("弹药  " + ammo + " / " + spec.magazine(), NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text("射速  " + spec.fireInterval() + "t  ·  射程 " + spec.rangePreset(),
-                NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text(spec.isFakeScope()
-                        ? (scoped ? "已开镜  ·  右键开火" : "左键开镜  ·  右键开火")
-                        : (spec.isSpyglassScope() ? "按住右键开镜  ·  松手开火" : "右键开火  ·  F 换弹"),
-                NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        var messages = plugin == null ? null : plugin.messages();
+        if (spec.description() != null && !spec.description().isBlank() && messages != null) {
+            lore.add(messages.text("weapon.lore.description", "description", spec.description()));
+        }
+        if (messages != null) {
+            lore.add(messages.text(spec.isShotgun() ? "weapon.lore.shotgun" : "weapon.lore.damage",
+                    "damage", trim(spec.damage()),
+                    "multiplier", trim(spec.headshotMultiplier())));
+            lore.add(messages.text("weapon.lore.ammo",
+                    "ammo", String.valueOf(ammo), "magazine", String.valueOf(spec.magazine())));
+            lore.add(messages.text("weapon.lore.rate",
+                    "interval", String.valueOf(spec.fireInterval()), "range", spec.rangePreset()));
+            String hintKey = spec.isFakeScope()
+                    ? (scoped ? "weapon.hint.fake-scoped" : "weapon.hint.fake")
+                    : (spec.isSpyglassScope() ? "weapon.hint.spyglass" : "weapon.hint.normal");
+            lore.add(messages.text("weapon.lore.hint-scope", "hint", messages.raw(hintKey)));
+        } else {
+            lore.add(Component.text("伤害  " + trim(spec.damage())
+                    + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
+                    NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("弹药  " + ammo + " / " + spec.magazine(), NamedTextColor.WHITE)
+                    .decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("射速  " + spec.fireInterval() + "t  ·  射程 " + spec.rangePreset(),
+                    NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text(hintOf(spec, scoped), NamedTextColor.YELLOW)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
         meta.lore(lore);
         stack.setItemMeta(meta);
     }
@@ -214,6 +231,13 @@ public final class ItemFactory {
             // 档案未就绪时退回默认铁剑。
         }
         player.getInventory().setItem(2, createKnife(skin));
+    }
+
+    private String hintOf(WeaponSpec spec, boolean scoped) {
+        if (spec.isFakeScope()) {
+            return scoped ? "已开镜  ·  右键开火" : "左键开镜  ·  右键开火";
+        }
+        return spec.isSpyglassScope() ? "按住右键开镜  ·  松手开火" : "右键开火  ·  F 换弹";
     }
 
     private String trim(double value) {
