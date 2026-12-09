@@ -9,6 +9,5 @@ public enum MatchPhase {
     OVERTIME_PREP,
     LIVE,
     ROUND_END,
-    HALF_SWAP,
     ENDED
 }

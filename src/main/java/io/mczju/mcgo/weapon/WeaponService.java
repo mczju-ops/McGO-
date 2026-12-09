@@ -520,6 +520,10 @@ public final class WeaponService implements Listener {
         if (!(victim instanceof Player target)) {
             return false;
         }
+        // 射线从眼睛起点出发，可能先命中射手自己的碰撞箱；必须显式排除自己。
+        if (attacker.getUniqueId().equals(target.getUniqueId())) {
+            return false;
+        }
         MatchSession session = sessionOf(attacker);
         if (session == null || sessionOf(target) != session) {
             return false;

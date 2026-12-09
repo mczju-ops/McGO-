@@ -3,7 +3,7 @@
 # 已包含 2026-12-08 两批裁定（Q01~Q34 + 追加 28 条）。
 
 meta:
-  data-version: 4
+  data-version: 5
 
 modes:
   ffa:
@@ -48,7 +48,6 @@ modes:
     buy-position: ANY               # 只看 PREP 阶段，不限位置
     force-teleport-at-live: true    # PREP 结束强制传送到战斗区
     round-end-seconds: 8
-    half-swap-seconds: 15
     overtime-prep-seconds: 15
     match-end-seconds: 15
     plant-ticks: 60

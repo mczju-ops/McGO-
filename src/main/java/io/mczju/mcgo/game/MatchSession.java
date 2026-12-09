@@ -35,7 +35,7 @@ import java.util.UUID;
  *
  * <p>M4 定稿后的阶段：
  * <pre>
- * 爆破：PREP(20s) → LIVE(115s) → ROUND_END(8s) → [HALF_SWAP(15s)] → PREP …
+ * 爆破：PREP(20s) → LIVE(115s) → ROUND_END(8s) → PREP …（半场只换攻防，无额外等待）
  *       双方各 winRounds-1 胜 → OVERTIME_PREP(15s) → LIVE → ENDED
  * 死斗：LIVE（无时限/无结算）
  * TDM ：COUNTDOWN(10s) → LIVE(10min) → ENDED
@@ -46,7 +46,6 @@ public final class MatchSession {
 
     private static final int DEFUSE_BUY_SECONDS = 20;
     private static final int ROUND_END_SECONDS = 8;
-    private static final int HALF_SWAP_SECONDS = 15;
     private static final int OVERTIME_PREP_SECONDS = 15;
     private static final int MATCH_END_SECONDS = 15;
     private static final int TDM_SECONDS = 10 * 60;
@@ -54,6 +53,8 @@ public final class MatchSession {
     private final McGOGame game;
     private final McGORoom room;
     private final Map<UUID, TeamColor> teams = new HashMap<>();
+    /** 爆破开局时锁定的队伍归属；半场只换攻防，绝不改这里。 */
+    private final Map<UUID, TeamColor> lockedTeams = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
     private final Set<UUID> left = new HashSet<>();
     private final Map<UUID, Integer> kills = new HashMap<>();
@@ -88,7 +89,7 @@ public final class MatchSession {
     private int redRewardRound = 1;
     private int blueRewardRound = 1;
 
-    /** 当前 PREP/ROUND_END/HALF_SWAP 的结束 tick；侧边栏倒计时用。 */
+    /** 当前 PREP/ROUND_END 的结束 tick；侧边栏倒计时用。 */
     private long phaseDeadlineTick;
     /** 当前 LIVE 的结束 tick；已下包后侧边栏改用炸弹倒计时。 */
     private long roundDeadlineTick;
@@ -426,6 +427,14 @@ public final class MatchSession {
         redWins = 0;
         blueWins = 0;
         halfSwapped = false;
+        // 开局锁定队伍归属：半场只翻 attackTeam，绝不动这个快照。
+        lockedTeams.clear();
+        for (PlayerExt player : players()) {
+            TeamColor team = teams.get(player.getUniqueId());
+            if (team != null) {
+                lockedTeams.put(player.getUniqueId(), team);
+            }
+        }
         // 02 §5.1：开局随机决定谁先进攻；red/blue 出生点只表示攻防侧，不是队伍颜色。
         attackTeam = random.nextBoolean() ? TeamColor.RED : TeamColor.BLUE;
         for (PlayerExt player : players()) {
@@ -449,6 +458,10 @@ public final class MatchSession {
         }
         phase = targetPhase;
         phaseDeadlineTick = Bukkit.getCurrentTick() + seconds * 20L;
+        if (isDefuse()) {
+            // 爆破中队伍归属是锁定的：每个 PREP 都按开局快照恢复，避免任何路径把队伍换掉。
+            restoreLockedTeams();
+        }
         Set<UUID> promoted = promoteSpectators();
         Set<UUID> diedThisRound = new HashSet<>(dead);
         diedThisRound.addAll(promoted);
@@ -457,6 +470,10 @@ public final class MatchSession {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin == null || !plugin.isEnabled()) {
             return;
+        }
+        // 上一回合的尸体在这里才清；留出 8s ROUND_END 给玩家看到击杀点。
+        if (plugin.corpseService() != null) {
+            plugin.corpseService().cleanup(this);
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (phase != targetPhase || !plugin.isEnabled()) {
@@ -643,9 +660,7 @@ public final class MatchSession {
         if (current != null && current.bombService() != null) {
             current.bombService().cleanup(this);
         }
-        if (current != null && current.corpseService() != null) {
-            current.corpseService().cleanup(this);
-        }
+        // 尸体保留到下一回合 PREP 开始（ROUND_END 8s 内仍可见），不在这里立刻删。
         if (current != null && current.grenades() != null) {
             current.grenades().cleanup(this);
         }
@@ -689,25 +704,19 @@ public final class MatchSession {
             return;
         }
         if (next == RoundFlow.Next.HALF_SWAP) {
-            phase = MatchPhase.HALF_SWAP;
-            phaseDeadlineTick = Bukkit.getCurrentTick() + HALF_SWAP_SECONDS * 20L;
             halfSwapped = true;
+            // 只换攻防，不改队伍：先按开局快照恢复，再翻 attackTeam。
+            restoreLockedTeams();
             attackTeam = attackTeam.opposite();
             resetHalfEconomy();
             roundNumber++;
-            // 02 §5.7：半场交换时血量/装备清空，资金与奖励计数重置。
+            // 02 §5.7：半场交换时血量/装备清空，资金与奖励计数重置；不再额外等待。
             for (PlayerExt player : players()) {
                 prepareRespawn(player.player());
-                player.player().showTitle(Title.title(
-                        Component.text("半场交换", NamedTextColor.GOLD, TextDecoration.BOLD),
-                        Component.text(attackTeam.displayName() + " 进攻 · "
-                                + attackTeam.opposite().displayName() + " 防守", NamedTextColor.GRAY),
-                        Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ofMillis(300))));
             }
+            broadcastHalfSwap();
             updateSidebar();
-            roundTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(),
-                    () -> beginPrep(DEFUSE_BUY_SECONDS, MatchPhase.PREP, "第 " + roundNumber + " 回合"),
-                    HALF_SWAP_SECONDS * 20L);
+            beginPrep(DEFUSE_BUY_SECONDS, MatchPhase.PREP, "半场交换 · 第 " + roundNumber + " 回合");
             return;
         }
         if (next == RoundFlow.Next.OVERTIME) {
@@ -718,6 +727,46 @@ public final class MatchSession {
         }
         roundNumber++;
         beginPrep(DEFUSE_BUY_SECONDS, MatchPhase.PREP, "第 " + roundNumber + " 回合");
+    }
+
+    /** 半场时把队伍归属强制恢复为开局快照；只对仍在局内的玩家生效。 */
+    private void restoreLockedTeams() {
+        for (PlayerExt player : players()) {
+            TeamColor locked = lockedTeams.get(player.getUniqueId());
+            if (locked != null) {
+                teams.put(player.getUniqueId(), locked);
+                updateTab(player);
+            }
+        }
+    }
+
+    private void broadcastHalfSwap() {
+        String attackers = namesOf(attackTeam);
+        String defenders = namesOf(attackTeam.opposite());
+        Component message = Component.text("半场交换：", NamedTextColor.GOLD)
+                .append(Component.text(defenders + " 防守", attackTeam.opposite().color()))
+                .append(Component.text(" / ", NamedTextColor.GRAY))
+                .append(Component.text(attackers + " 进攻", attackTeam.color()))
+                .append(Component.text("（队伍成员不变）", NamedTextColor.GRAY));
+        for (PlayerExt player : players()) {
+            player.player().sendMessage(message);
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null) {
+            plugin.getLogger().info("半场交换：红队=" + namesOf(TeamColor.RED)
+                    + " 蓝队=" + namesOf(TeamColor.BLUE)
+                    + " 进攻方=" + attackTeam.displayName());
+        }
+    }
+
+    private String namesOf(TeamColor team) {
+        List<String> names = new ArrayList<>();
+        for (PlayerExt player : players()) {
+            if (teams.get(player.getUniqueId()) == team) {
+                names.add(player.getName());
+            }
+        }
+        return names.isEmpty() ? team.displayName() : String.join("、", names);
     }
 
     private void endMatch() {
@@ -937,6 +986,7 @@ public final class MatchSession {
         }
 
         teams.remove(uuid);
+        lockedTeams.remove(uuid);
         ready.remove(uuid);
         dead.remove(uuid);
         spectators.remove(uuid);
@@ -997,10 +1047,10 @@ public final class MatchSession {
     // ------------------------------------------------------------------
 
     public void switchTeam(UUID uuid) {
-        // 02 §5.6：仅 WAITING/COUNTDOWN 可换队；对局中（含 PREP/ROUND_END/HALF_SWAP）禁止。
+        // 02 §5.6：仅 WAITING/COUNTDOWN 可换队；对局中（含 PREP/ROUND_END）禁止。
         if (isFfa() || phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP
                 || phase == MatchPhase.LIVE || phase == MatchPhase.ROUND_END
-                || phase == MatchPhase.HALF_SWAP || phase == MatchPhase.ENDED) {
+                || phase == MatchPhase.ENDED) {
             return;
         }
         if (phase == MatchPhase.COUNTDOWN && countdownSeconds <= 3) {
@@ -1037,6 +1087,10 @@ public final class MatchSession {
             teams.put(uuid, TeamColor.RED);
         } else {
             teams.put(uuid, TeamColor.BLUE);
+        }
+        if (isDefuse() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
+            // 中途加入/观战转正的玩家也要锁队，半场不能把他换边。
+            lockedTeams.putIfAbsent(uuid, teams.get(uuid));
         }
     }
 
@@ -1477,10 +1531,6 @@ public final class MatchSession {
             return Component.text("回合结束 " + formatSeconds(remainingSeconds(phaseDeadlineTick)),
                     NamedTextColor.GRAY);
         }
-        if (phase == MatchPhase.HALF_SWAP) {
-            return Component.text("半场交换 " + formatSeconds(remainingSeconds(phaseDeadlineTick)),
-                    NamedTextColor.GOLD);
-        }
         if (phase == MatchPhase.ENDED) {
             return Component.text("对局结束", NamedTextColor.GRAY);
         }
@@ -1552,7 +1602,6 @@ public final class MatchSession {
             case OVERTIME_PREP -> "加时准备";
             case LIVE -> "进行中";
             case ROUND_END -> "回合结束";
-            case HALF_SWAP -> "交换半场";
             case ENDED -> "结束";
         };
     }
