@@ -77,8 +77,30 @@ public final class LoadoutMenu {
             return;
         }
         holder.offerId(id);
+        refreshSelection(holder, id);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
-        open(player, session);
+    }
+
+    /** 原地刷新选中态；不要重开 inventory（新 holder 会丢选中 id，也会触发关闭兜底）。 */
+    private static void refreshSelection(McGoMenuHolder holder, String selectedId) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.weapons() == null || holder.getInventory() == null) {
+            return;
+        }
+        for (var entry : holder.offers().entrySet()) {
+            WeaponSpec spec = plugin.weapons().weapon(entry.getValue());
+            if (spec == null) {
+                continue;
+            }
+            boolean selected = spec.id().equals(selectedId);
+            holder.getInventory().setItem(entry.getKey(), GuiItems.item(icon(spec), spec.name(),
+                    selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
+                    spec.category() + "  ·  " + spec.fireInterval() + "t  ·  伤害 "
+                            + String.format("%.1f", spec.damage()),
+                    selected ? "已选择" : "左键选择"));
+        }
+        holder.getInventory().setItem(49, GuiItems.button(Material.LIME_CONCRETE, "确认出战",
+                NamedTextColor.GREEN, "传送到随机战斗出生点"));
     }
 
     private static Material icon(WeaponSpec spec) {
