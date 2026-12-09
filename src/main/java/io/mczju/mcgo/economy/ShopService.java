@@ -187,6 +187,12 @@ public final class ShopService {
         } else {
             viewer.spawnParticle(particle, point, 1, 0, 0, 0, 0);
         }
+        // 诅咒额外叠加附魔符文；金闪闪额外叠加末地烛白光。
+        if ("trail_witch".equals(item.id())) {
+            viewer.spawnParticle(Particle.ENCHANT, point, 1, 0.15, 0.15, 0.15, 0);
+        } else if ("trail_wax".equals(item.id())) {
+            viewer.spawnParticle(Particle.END_ROD, point, 1, 0.05, 0.05, 0.05, 0);
+        }
     }
 
     public void spawnHit(Player viewer, ShopCatalog.ShopItem item, Location location) {

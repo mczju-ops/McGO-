@@ -260,9 +260,9 @@ items:
     name: "监守者"
     tier: LEGENDARY
     price: 5000
-    description: "声波粒子拖尾"
+    description: "灵魂与声波粒子拖尾"
     particle: SOUL
-    particle2: WITCH
+    particle2: SONIC_BOOM
 
   # ---------------- 命中爆开 ----------------
   hit_default:

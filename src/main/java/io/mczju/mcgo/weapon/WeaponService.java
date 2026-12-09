@@ -22,6 +22,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -480,7 +481,7 @@ public final class WeaponService implements Listener {
                 eye, direction, range, FluidCollisionMode.NEVER, true);
         RayTraceResult entityHit = player.getWorld().rayTraceEntities(
                 eye, direction, range, 0.35,
-                entity -> entity instanceof Player target && canDamage(player, target));
+                entity -> entity instanceof LivingEntity target && canHit(player, target));
 
         double blockDistance = blockHit == null ? Double.MAX_VALUE
                 : eye.toVector().distance(blockHit.getHitPosition());
@@ -489,23 +490,28 @@ public final class WeaponService implements Listener {
 
         if (entityHit != null && entityDistance <= blockDistance) {
             Entity entity = entityHit.getHitEntity();
-            if (entity instanceof Player target && canDamage(player, target)) {
+            if (entity instanceof LivingEntity target && canHit(player, target)) {
+                boolean playerTarget = target instanceof Player;
                 double distance = entityDistance;
                 boolean headshot = isHeadshot(target, entityHit.getHitPosition())
                         && spec.headshotMultiplier() != 1.0;
                 double damage = CombatMath.damage(spec.damage(),
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
-                // 必须在 setHealth(0) 触发 PlayerDeathEvent 之前写击杀上下文。
-                session.markWeapon(target.getUniqueId(), spec.name());
-                session.markDamaged(target.getUniqueId());
-                if (headshot) {
-                    session.markHeadshot(target.getUniqueId());
+                if (playerTarget) {
+                    // 必须在 setHealth(0) 触发 PlayerDeathEvent 之前写击杀上下文。
+                    session.markWeapon(target.getUniqueId(), spec.name());
+                    session.markDamaged(target.getUniqueId());
+                    if (headshot) {
+                        session.markHeadshot(target.getUniqueId());
+                    }
                 }
                 damageService.apply(target, damage, player.getUniqueId());
-                if (headshot && target.getHealth() > 0.0) {
-                    session.clearHeadshot(target.getUniqueId());
-                } else if (headshot) {
-                    session.addHeadshot(player.getUniqueId());
+                if (playerTarget) {
+                    if (headshot && target.getHealth() > 0.0) {
+                        session.clearHeadshot(target.getUniqueId());
+                    } else if (headshot) {
+                        session.addHeadshot(player.getUniqueId());
+                    }
                 }
                 hitParticles(session, player, target, headshot, false);
                 hitSound(session, target, headshot);
@@ -549,12 +555,40 @@ public final class WeaponService implements Listener {
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
         }
+        // 测试用：霰弹锥形也覆盖敌对生物（范围受射程限制，绝不广域扫描）。
+        for (Entity entity : player.getWorld().getNearbyEntities(eye, range, range, range,
+                e -> e instanceof Monster && !e.isDead() && !e.isInvulnerable())) {
+            Monster monster = (Monster) entity;
+            Vector targetEye = monster.getEyeLocation().toVector();
+            if (!CombatMath.inCone(eye.toVector(), direction, targetEye, spec.coneAngle(), range)) {
+                continue;
+            }
+            double distance = eye.toVector().distance(targetEye);
+            Vector toTarget = targetEye.clone().subtract(eye.toVector()).normalize();
+            if (player.getWorld().rayTraceBlocks(eye, toTarget,
+                    Math.max(0.1, distance - 0.3), FluidCollisionMode.NEVER, true) != null) {
+                continue;
+            }
+            double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
+            damageService.apply(monster, damage, player.getUniqueId());
+            hitParticles(session, player, monster, false, true);
+            hitSound(session, monster, false);
+        }
     }
 
     /**
      * 只允许命中“同一局、存活、非观战”的玩家。
      * 爆破开友伤；TDM 过滤队友；FFA 所有人互为敌人。
      */
+    /** 测试用：敌对生物也视为可命中目标；玩家之间仍走队伍/自我保护规则。 */
+    private boolean canHit(Player attacker, LivingEntity victim) {
+        if (victim instanceof Player target) {
+            return canDamage(attacker, target);
+        }
+        return victim instanceof Monster && !victim.isDead() && !victim.isInvulnerable()
+                && victim.getUniqueId() != null;
+    }
+
     private boolean canDamage(Player attacker, LivingEntity victim) {
         if (!(victim instanceof Player target)) {
             return false;
@@ -620,7 +654,9 @@ public final class WeaponService implements Listener {
                 .add(0, -0.18, 0);
         java.util.List<Player> viewers = sessionPlayers(session);
         int stepIndex = 0;
-        for (double step = 1.0; step < distance; step += 2.0) {
+        // 弹道粒子间距：不死鸟更密，其他弹道从 2 格拉近到 1 格。
+        double spacing = trail != null && "trail_ash".equals(trail.id()) ? 0.6 : 1.0;
+        for (double step = 1.0; step < distance; step += spacing) {
             Location point = start.clone().add(direction.clone().multiply(step));
             for (Player viewer : viewers) {
                 if (spec.suppressed() && !canSeeSuppressed(session, shooter, viewer)) {
