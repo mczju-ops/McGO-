@@ -6,6 +6,7 @@ import com.github.mczjuops.mczjugamecore.game.room.AbstractGameRoom;
 import com.github.mczjuops.mczjugamecore.game.room.GameRoomManager;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
@@ -14,7 +15,10 @@ import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
 import io.mczju.mcgo.game.GrenadeService;
 import io.mczju.mcgo.game.SpectatorChatListener;
+import io.mczju.mcgo.map.BindingCommands;
+import io.mczju.mcgo.map.BindingWandListener;
 import io.mczju.mcgo.map.MapService;
+import io.mczju.mcgo.map.RoomBindingService;
 import io.mczju.mcgo.game.DeathService;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
@@ -57,6 +61,7 @@ public final class McGOPlugin extends JavaPlugin {
     private CorpseService corpseService;
     private MapService mapService;
     private GrenadeService grenadeService;
+    private RoomBindingService roomBindings;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -87,6 +92,9 @@ public final class McGOPlugin extends JavaPlugin {
             getServer().getPluginManager().registerEvents(corpseService, this);
             this.mapService = new MapService(this);
             mapService.reload();
+            this.roomBindings = new RoomBindingService(this);
+            roomBindings.reload();
+            getServer().getPluginManager().registerEvents(new BindingWandListener(this), this);
             this.grenadeService = new GrenadeService(this);
             getServer().getPluginManager().registerEvents(grenadeService, this);
             getServer().getPluginManager().registerEvents(new SpectatorChatListener(), this);
@@ -255,6 +263,117 @@ public final class McGOPlugin extends JavaPlugin {
                                                 player.sendMessage(Component.text("已获得 " + spec.name()));
                                                 return Command.SINGLE_SUCCESS;
                                             })))
+                            .then(Commands.literal("bind")
+                                    .then(Commands.literal("wand").executes(context -> {
+                                        Player player = player(context.getSource().getSender());
+                                        if (player != null) {
+                                            BindingCommands.wand(player);
+                                        }
+                                        return Command.SINGLE_SUCCESS;
+                                    }))
+                                    .then(Commands.literal("pos1").executes(context -> {
+                                        Player player = player(context.getSource().getSender());
+                                        if (player != null) {
+                                            BindingCommands.pos(player, 0);
+                                        }
+                                        return Command.SINGLE_SUCCESS;
+                                    }))
+                                    .then(Commands.literal("pos2").executes(context -> {
+                                        Player player = player(context.getSource().getSender());
+                                        if (player != null) {
+                                            BindingCommands.pos(player, 1);
+                                        }
+                                        return Command.SINGLE_SUCCESS;
+                                    }))
+                                    .then(Commands.literal("map")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .then(Commands.argument("map", StringArgumentType.word())
+                                                            .executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.setMap(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "map"));
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            }))))
+                                    .then(Commands.literal("spawn")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .then(Commands.argument("type", StringArgumentType.word())
+                                                            .executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.setSpawn(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "type"), -1);
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            })
+                                                            .then(Commands.argument("index", IntegerArgumentType.integer(0, 20))
+                                                                    .executes(context -> {
+                                                                        Player player = player(context.getSource().getSender());
+                                                                        if (player != null) {
+                                                                            BindingCommands.setSpawn(player,
+                                                                                    StringArgumentType.getString(context, "room"),
+                                                                                    StringArgumentType.getString(context, "type"),
+                                                                                    IntegerArgumentType.getInteger(context, "index"));
+                                                                        }
+                                                                        return Command.SINGLE_SUCCESS;
+                                                                    })))))
+                                    .then(Commands.literal("site")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .then(Commands.argument("site", StringArgumentType.word())
+                                                            .executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.setSite(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "site"));
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            }))))
+                                    .then(Commands.literal("list")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.list(player,
+                                                                    StringArgumentType.getString(context, "room"));
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    })))
+                                    .then(Commands.literal("check")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.check(player,
+                                                                    StringArgumentType.getString(context, "room"));
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    })))
+                                    .then(Commands.literal("clear")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.clear(player,
+                                                                    StringArgumentType.getString(context, "room"));
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    })))
+                                    .then(Commands.literal("tp")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .then(Commands.argument("type", StringArgumentType.word())
+                                                            .executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.teleport(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "type"));
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            })))))
                             .then(Commands.literal("reload").executes(context -> {
                                 CommandSender sender = context.getSource().getSender();
                                 try {
@@ -334,5 +453,9 @@ public final class McGOPlugin extends JavaPlugin {
 
     public GrenadeService grenades() {
         return grenadeService;
+    }
+
+    public RoomBindingService roomBindings() {
+        return roomBindings;
     }
 }

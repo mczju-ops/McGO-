@@ -306,6 +306,17 @@ public final class MatchSession {
         if (!isFfa()) {
             assignBalanced();
         }
+        McGOPlugin livePlugin = McGOPlugin.getInstance();
+        if (livePlugin != null && livePlugin.roomBindings() != null) {
+            for (PlayerExt player : players()) {
+                TeamColor team = teams.get(player.getUniqueId());
+                String type = isFfa() ? "ffa" : (team == TeamColor.RED ? "red" : "blue");
+                Location spawn = livePlugin.roomBindings().randomSpawn(room.getRoomName(), type, random);
+                if (spawn != null) {
+                    player.player().teleport(spawn);
+                }
+            }
+        }
         ensureSidebar();
         for (PlayerExt player : players()) {
             player.player().showTitle(Title.title(
@@ -381,6 +392,17 @@ public final class MatchSession {
             return;
         }
         phase = MatchPhase.LIVE;
+        McGOPlugin currentPlugin = McGOPlugin.getInstance();
+        if (currentPlugin != null && currentPlugin.roomBindings() != null) {
+            for (PlayerExt player : players()) {
+                TeamColor team = teams.get(player.getUniqueId());
+                Location spawn = currentPlugin.roomBindings().randomSpawn(room.getRoomName(),
+                        team == TeamColor.RED ? "red" : "blue", random);
+                if (spawn != null) {
+                    player.player().teleport(spawn);
+                }
+            }
+        }
         for (PlayerExt player : players()) {
             if (player.player().getOpenInventory().getTopInventory().getHolder() instanceof io.mczju.mcgo.ui.McGoMenuHolder menu
                     && menu.type() == io.mczju.mcgo.ui.McGoMenuHolder.Type.BUY) {
@@ -795,11 +817,44 @@ public final class MatchSession {
 
     public boolean isInBombSite(Location location) {
         McGOPlugin plugin = McGOPlugin.getInstance();
-        return plugin == null || plugin.maps() == null
-                || plugin.maps().isInSite(room.mapId, location);
+        if (plugin == null) {
+            return true;
+        }
+        if (plugin.roomBindings() != null) {
+            var binding = plugin.roomBindings().get(room.getRoomName());
+            if (binding != null && !binding.sites.isEmpty()) {
+                return plugin.roomBindings().siteContains(room.getRoomName(), location);
+            }
+        }
+        return plugin.maps() == null || plugin.maps().isInSite(room.mapId, location);
     }
 
     public Location respawnLocation(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            var binding = plugin.roomBindings().get(room.getRoomName());
+            if (binding != null) {
+                if (isDefuse()) {
+                    if (binding.waiting != null) {
+                        return binding.waiting;
+                    }
+                } else if (isFfa()) {
+                    Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(), "ffa", random);
+                    if (spawn != null) {
+                        return spawn;
+                    }
+                } else {
+                    TeamColor team = teams.get(player.getUniqueId());
+                    if (team != null) {
+                        Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(),
+                                team == TeamColor.RED ? "red" : "blue", random);
+                        if (spawn != null) {
+                            return spawn;
+                        }
+                    }
+                }
+            }
+        }
         if (room.waitLocation != null && room.waitLocation.getWorld() != null) {
             return room.waitLocation;
         }
