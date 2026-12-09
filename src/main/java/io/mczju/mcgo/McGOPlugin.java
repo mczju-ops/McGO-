@@ -14,6 +14,7 @@ import io.mczju.mcgo.game.ArmorService;
 import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
 import io.mczju.mcgo.game.GrenadeService;
+import io.mczju.mcgo.game.LeaveReturnListener;
 import io.mczju.mcgo.game.SpectatorChatListener;
 import io.mczju.mcgo.map.BindingCommands;
 import io.mczju.mcgo.map.BindingWandListener;
@@ -116,6 +117,7 @@ public final class McGOPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
         getServer().getPluginManager().registerEvents(new DeathService(this), this);
         getServer().getPluginManager().registerEvents(new BuyHotkeyListener(), this);
+        getServer().getPluginManager().registerEvents(new LeaveReturnListener(this), this);
         registerCommands();
 
         getLogger().info("McGO 已启用（游戏 ID=" + McGOGame.ID + "）");
@@ -244,6 +246,9 @@ public final class McGOPlugin extends JavaPlugin {
                                                     for (WeaponSpec spec : weaponCatalog.weapons()) {
                                                         builder.suggest(spec.id());
                                                     }
+                                                    for (var type : io.mczju.mcgo.game.GrenadeService.Type.values()) {
+                                                        builder.suggest("grenade_" + type.name().toLowerCase());
+                                                    }
                                                 }
                                                 return builder.buildFuture();
                                             })
@@ -253,6 +258,17 @@ public final class McGOPlugin extends JavaPlugin {
                                                     return Command.SINGLE_SUCCESS;
                                                 }
                                                 String id = StringArgumentType.getString(context, "weapon");
+                                                if (id.startsWith("grenade_")) {
+                                                    try {
+                                                        var type = io.mczju.mcgo.game.GrenadeService.Type.valueOf(
+                                                                id.substring("grenade_".length()).toUpperCase());
+                                                        player.getInventory().addItem(grenadeService.item(type, 1));
+                                                        player.sendMessage(Component.text("已获得 " + type.display));
+                                                    } catch (IllegalArgumentException e) {
+                                                        player.sendMessage(Component.text("未知投掷物：" + id));
+                                                    }
+                                                    return Command.SINGLE_SUCCESS;
+                                                }
                                                 WeaponSpec spec = weaponCatalog == null ? null : weaponCatalog.weapon(id);
                                                 if (spec == null) {
                                                     player.sendMessage(Component.text("未知武器：" + id));
@@ -309,7 +325,7 @@ public final class McGOPlugin extends JavaPlugin {
                                                                 }
                                                                 return Command.SINGLE_SUCCESS;
                                                             })
-                                                            .then(Commands.argument("index", IntegerArgumentType.integer(0, 20))
+                                                            .then(Commands.argument("index", IntegerArgumentType.integer(1, 20))
                                                                     .executes(context -> {
                                                                         Player player = player(context.getSource().getSender());
                                                                         if (player != null) {

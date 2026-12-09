@@ -39,5 +39,26 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             session.onLeave(player);
         }
         super.onPlayerQuit(player, reason);
+        if (reason == PlayerQuitReason.COMMAND_QUIT) {
+            String roomName = mcgoGame.getGameRoom() == null ? null : mcgoGame.getGameRoom().getRoomName();
+            org.bukkit.Location target = null;
+            if (roomName != null && plugin.roomBindings() != null) {
+                var binding = plugin.roomBindings().get(roomName);
+                if (binding != null) {
+                    target = binding.returnPoint;
+                }
+            }
+            if (target == null && mcgoGame.getGameRoom() instanceof McGORoom room) {
+                target = room.returnLocation;
+            }
+            if (target != null && target.getWorld() != null) {
+                org.bukkit.Location finalTarget = target;
+                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (player.player().isOnline()) {
+                        player.player().teleport(finalTarget);
+                    }
+                });
+            }
+        }
     }
 }

@@ -10,6 +10,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -19,6 +20,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.Vector;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
@@ -119,10 +121,41 @@ public final class GrenadeService implements Listener {
         }
         Type type = type(snowball.getItem());
         if (type == null) {
+            snowball.remove();
             return;
         }
-        Location location = snowball.getLocation();
+        if (type == Type.GAS) {
+            detonate(type, snowball.getLocation());
+            snowball.remove();
+            return;
+        }
+        BlockFace face = event.getHitBlockFace();
+        if (face == null) {
+            detonate(type, snowball.getLocation());
+            snowball.remove();
+            return;
+        }
+        Vector velocity = snowball.getVelocity();
+        Vector normal = face.getDirection().normalize();
+        Vector reflected = velocity.clone().subtract(normal.clone().multiply(2 * velocity.dot(normal)));
+        reflected.multiply(0.55);
+        reflected.setY(reflected.getY() * 0.7);
+        if (reflected.length() < 0.12) {
+            detonate(type, snowball.getLocation());
+            snowball.remove();
+            return;
+        }
+        Location next = snowball.getLocation().add(normal.clone().multiply(0.25));
+        Snowball bounced = snowball.getWorld().spawn(next, Snowball.class, entity -> {
+            entity.setVelocity(reflected);
+            entity.setShooter(snowball.getShooter());
+            entity.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
+        });
+        live.add(bounced.getUniqueId());
         snowball.remove();
+    }
+
+    private void detonate(Type type, Location location) {
         switch (type) {
             case HE -> explode(location);
             case FLASH -> flash(location);

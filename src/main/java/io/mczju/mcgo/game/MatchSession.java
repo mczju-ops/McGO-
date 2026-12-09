@@ -396,14 +396,20 @@ public final class MatchSession {
         if (currentPlugin != null && currentPlugin.roomBindings() != null) {
             for (PlayerExt player : players()) {
                 TeamColor team = teams.get(player.getUniqueId());
-                Location spawn = currentPlugin.roomBindings().randomSpawn(room.getRoomName(),
-                        team == TeamColor.RED ? "red" : "blue", random);
+                // 爆破里 red/blue 出生点代表进攻/防守侧，不跟队伍颜色绑定；
+                // 换边只换攻防，所以红队下半场用 blue 侧（防守）出生点。
+                String side = isDefuse()
+                        ? (team == attackTeam ? "red" : "blue")
+                        : (team == TeamColor.RED ? "red" : "blue");
+                Location spawn = currentPlugin.roomBindings().randomSpawn(room.getRoomName(), side, random);
                 if (spawn != null) {
                     player.player().teleport(spawn);
                 }
             }
         }
         for (PlayerExt player : players()) {
+            int armor = armorLevel(player.getUniqueId());
+            player.player().setAbsorptionAmount(armor == 2 ? 12.0 : armor == 1 ? 8.0 : 0.0);
             if (player.player().getOpenInventory().getTopInventory().getHolder() instanceof io.mczju.mcgo.ui.McGoMenuHolder menu
                     && menu.type() == io.mczju.mcgo.ui.McGoMenuHolder.Type.BUY) {
                 player.player().closeInventory();

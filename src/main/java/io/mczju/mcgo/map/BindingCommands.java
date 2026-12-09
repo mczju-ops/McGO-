@@ -79,11 +79,12 @@ public final class BindingCommands {
         } else {
             List<Location> list = binding.spawns(key);
             int max = key.equals("ffa") ? 20 : 10;
-            if (index >= 0 && index < max) {
-                while (list.size() <= index) {
+            int actual = index > 0 ? index - 1 : -1;
+            if (actual >= 0 && actual < max) {
+                while (list.size() <= actual) {
                     list.add(location);
                 }
-                list.set(index, location);
+                list.set(actual, location);
             } else {
                 if (list.size() >= max) {
                     player.sendMessage(Component.text(key + " 最多 " + max + " 个点。", NamedTextColor.RED));
