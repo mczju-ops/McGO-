@@ -79,6 +79,8 @@ public final class MatchSession {
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
+    private final NameTagService nameTags = new NameTagService();
+    private boolean nameTagsDirty = true;
     private final Map<UUID, PlayerSnapshot> snapshots = new HashMap<>();
     /** FFA 在线计费锚点（tick）；每满 3 分钟发一次。 */
     private final Map<UUID, Long> ffaAnchor = new HashMap<>();
@@ -452,6 +454,7 @@ public final class MatchSession {
         if (!isFfa()) {
             assignBalanced();
         }
+        nameTagsDirty = true;
         for (PlayerExt player : players()) {
             if (isFfa()) {
                 // FFA 先到等待区选枪，不再直接丢进随机出生点。
@@ -552,6 +555,7 @@ public final class MatchSession {
         }
         phase = targetPhase;
         phaseDeadlineTick = Bukkit.getCurrentTick() + seconds * 20L;
+        nameTagsDirty = true;
         if (isDefuse()) {
             // 爆破中队伍归属是锁定的：每个 PREP 都按开局快照恢复，避免任何路径把队伍换掉。
             restoreLockedTeams();
@@ -649,6 +653,7 @@ public final class MatchSession {
             redOpen = teamCount(TeamColor.RED) < teamCap();
             blueOpen = teamCount(TeamColor.BLUE) < teamCap();
         }
+        nameTagsDirty = true;
         return promoted;
     }
 
@@ -834,6 +839,7 @@ public final class MatchSession {
                 updateTab(player);
             }
         }
+        nameTagsDirty = true;
     }
 
     private void endMatch() {
@@ -1056,6 +1062,7 @@ public final class MatchSession {
             bukkitPlayer.sendMessage(Component.text("你成为了房主。", NamedTextColor.GOLD));
         }
         boolean midDefuse = isDefuse() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED;
+        nameTagsDirty = true;
         ensureSidebar();
         Sidebar personal = sidebars.get(player.getUniqueId());
         if (personal != null) {
@@ -1180,6 +1187,7 @@ public final class MatchSession {
         kills.remove(uuid);
         deaths.remove(uuid);
         money.remove(uuid);
+        nameTagsDirty = true;
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && player.player().isOnline()) {
             plugin.weaponService().resetCombatState(player.player());
@@ -1277,6 +1285,7 @@ public final class MatchSession {
             // 中途加入/观战转正的玩家也要锁队，半场不能把他换边。
             lockedTeams.putIfAbsent(uuid, teams.get(uuid));
         }
+        nameTagsDirty = true;
     }
 
     public void assignBalanced() {
@@ -1299,6 +1308,7 @@ public final class MatchSession {
         for (int i = 0; i < list.size(); i++) {
             teams.put(list.get(i).getUniqueId(), i % 2 == 0 ? TeamColor.RED : TeamColor.BLUE);
         }
+        nameTagsDirty = true;
         updateSidebar();
     }
 
@@ -1326,6 +1336,7 @@ public final class MatchSession {
             blue--;
             red++;
         }
+        nameTagsDirty = true;
         updateSidebar();
     }
 
@@ -1359,6 +1370,7 @@ public final class MatchSession {
     // ------------------------------------------------------------------
 
     private void ensureSidebar() {
+        nameTagsDirty = true;
         String title = "<gold><b>⚔ McGO · " + modeName() + "</b></gold>";
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
@@ -1790,6 +1802,10 @@ public final class MatchSession {
     private void updateSidebar() {
         if (sidebars.isEmpty()) {
             return;
+        }
+        if (nameTagsDirty) {
+            nameTags.refreshAll(this);
+            nameTagsDirty = false;
         }
         long nowTick = Bukkit.getCurrentTick();
         for (PlayerExt player : players()) {

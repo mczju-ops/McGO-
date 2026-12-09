@@ -214,8 +214,12 @@ public final class BombService implements Listener {
             }
             plantElapsed++;
             if (plantElapsed >= PLANT_TICKS) {
+                // 必须在 cancelPlant() 清状态前捕获；否则 finishPlant 读到 null，永远停在 98%。
+                Player finisher = plantPlayer;
+                MatchSession finishedSession = plantSession;
+                Location finishedLocation = plantLocation;
                 cancelPlant();
-                finishPlant();
+                finishPlant(finisher, finishedSession, finishedLocation);
                 return;
             }
             int percent = (int) Math.min(100, plantElapsed * 100L / PLANT_TICKS);
@@ -223,11 +227,7 @@ public final class BombService implements Listener {
         }, 1L, 1L);
     }
 
-    private void finishPlant() {
-        Player player = plantPlayer;
-        MatchSession session = plantSession;
-        Location location = plantLocation;
-        clearPlantState();
+    private void finishPlant(Player player, MatchSession session, Location location) {
         if (player == null || session == null || location == null || !player.isOnline()) {
             return;
         }
