@@ -199,17 +199,18 @@ public final class ShopService {
         if (item == null || viewer == null) {
             return;
         }
+        // 命中迸发：范围更大、粒子更多，让命中反馈更明显。
         if ("BLOCK".equalsIgnoreCase(item.particle())) {
             Material material = material(item.material(), Material.IRON_BLOCK);
-            viewer.spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2, 0,
+            viewer.spawnParticle(Particle.BLOCK, location, 26, 0.55, 0.55, 0.55, 0.08,
                     material.createBlockData());
         } else {
             viewer.spawnParticle(particle(item.particle(), Particle.BLOCK),
-                    location, 8, 0.2, 0.2, 0.2, 0);
+                    location, 26, 0.55, 0.55, 0.55, 0.08);
         }
         if (item.particle2() != null) {
             viewer.spawnParticle(particle(item.particle2(), Particle.FLAME),
-                    location, 6, 0.2, 0.2, 0.2, 0);
+                    location, 18, 0.5, 0.5, 0.5, 0.06);
         }
     }
 

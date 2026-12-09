@@ -684,8 +684,8 @@ public final class WeaponService implements Listener {
         ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
         McGOPlayerData data = shop == null ? null : shop.data(attacker);
         if (shotgun) {
-            particleForHit(session, location, Particle.DUST, 12, 0.3, 0.3, 0.3, 0,
-                    new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+            particleForHit(session, location, Particle.DUST, 28, 0.6, 0.6, 0.6, 0.05,
+                    new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.35f));
         } else if (shop != null && data != null) {
             ShopCatalog.ShopItem hit = shop.equippedHit(data);
             for (Player viewer : sessionPlayers(session)) {
@@ -698,12 +698,12 @@ public final class WeaponService implements Listener {
                 }
             }
         } else {
-            particleForHit(session, location, Particle.BLOCK, 8, 0.2, 0.2, 0.2, 0,
+            particleForHit(session, location, Particle.BLOCK, 20, 0.5, 0.5, 0.5, 0.06,
                     Material.IRON_BLOCK.createBlockData());
         }
         if (headshot) {
             particleForHit(session, entity.getEyeLocation(), Particle.RAID_OMEN,
-                    12, 0.2, 0.2, 0.2, 0, null);
+                    20, 0.45, 0.45, 0.45, 0.05, null);
         }
     }
 

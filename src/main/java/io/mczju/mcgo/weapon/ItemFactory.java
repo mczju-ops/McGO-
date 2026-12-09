@@ -85,6 +85,10 @@ public final class ItemFactory {
                 ItemFlag.HIDE_UNBREAKABLE);
         meta.setCustomModelData(1000 + Math.abs(spec.id().hashCode() % 100));
         stack.setItemMeta(meta);
+        // 除狙击枪外统一显示“上膛”的弩；狙击枪保留未上膛/开镜状态。
+        if (!spec.isSniper()) {
+            chargeCrossbow(stack);
+        }
         applyScopeTexture(stack, spec, scoped);
         updateLore(stack, spec, ammo, scoped);
         return stack;
@@ -183,11 +187,21 @@ public final class ItemFactory {
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta instanceof CrossbowMeta crossbow) {
-            if (scoped) {
-                crossbow.setChargedProjectiles(List.of(new ItemStack(Material.ARROW)));
-            } else {
-                crossbow.setChargedProjectiles(List.of());
-            }
+            // 非狙击枪即便未开镜也保持上膛外观；只有狙击枪在未开镜时卸下箭。
+            boolean charged = scoped || !spec.isSniper();
+            crossbow.setChargedProjectiles(charged
+                    ? List.of(new ItemStack(Material.ARROW)) : List.of());
+            stack.setItemMeta(crossbow);
+        }
+    }
+
+    private void chargeCrossbow(ItemStack stack) {
+        if (stack.getType() != Material.CROSSBOW) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta instanceof CrossbowMeta crossbow) {
+            crossbow.setChargedProjectiles(List.of(new ItemStack(Material.ARROW)));
             stack.setItemMeta(crossbow);
         }
     }
