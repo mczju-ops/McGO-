@@ -12,11 +12,11 @@ items:
   # ---------------- 子弹拖尾 ----------------
   trail_default:
     category: TRAIL
-    name: "箭矢拖尾"
+    name: "默认拖尾"
     tier: DEFAULT
     price: 0
     particle: CRIT
-    description: "玩家重击粒子，默认外观"
+    description: "步枪箭矢拖尾 / 霰弹枪初始紫色粒子"
 
   trail_firework_red:
     category: TRAIL

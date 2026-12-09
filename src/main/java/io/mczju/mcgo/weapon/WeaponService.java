@@ -185,6 +185,9 @@ public final class WeaponService implements Listener {
         // 必须读玩家当前主手，否则第一次 F 只会把枪换到副手。
         ItemStack stack = event.getPlayer().getInventory().getItemInMainHand();
         if (!items.isWeapon(stack)) {
+            if (sessionOf(event.getPlayer()) != null) {
+                event.setCancelled(true);
+            }
             return;
         }
         event.setCancelled(true);
@@ -413,12 +416,12 @@ public final class WeaponService implements Listener {
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (items.isWeapon(stack) || items.isKnife(stack)) {
+            if (items.isWeapon(stack) || items.isKnife(stack) || items.isSlotPlaceholder(stack)) {
                 inventory.setItem(slot, null);
             }
         }
         ItemStack offhand = inventory.getItemInOffHand();
-        if (items.isWeapon(offhand) || items.isKnife(offhand)) {
+        if (items.isWeapon(offhand) || items.isKnife(offhand) || items.isSlotPlaceholder(offhand)) {
             inventory.setItemInOffHand(null);
         }
     }
@@ -672,14 +675,14 @@ public final class WeaponService implements Listener {
         };
         float volume = spec.suppressed() ? 0.5f : 1.0f;
         soundForMatch(session, location, sound, volume, 1.0f);
+        // 发射音：旋风人跳跃（用户 2026-12-09 反馈：不应放在命中）。
+        soundForMatch(session, location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
     }
 
-    /** 命中：非爆头 breeze.jump；爆头再叠加 arrow.hit_player。 */
+    /** 命中：玩家重击；爆头再叠加 arrow.hit_player。 */
     private void hitSound(MatchSession session, LivingEntity victim, boolean headshot) {
         Location location = victim.getLocation();
-        // 命中基础音：玩家重击 + breeze.jump 叠加；爆头再叠 arrow.hit_player。
         soundForMatch(session, location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
-        soundForMatch(session, location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
         if (headshot) {
             soundForMatch(session, location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
         }
@@ -697,6 +700,14 @@ public final class WeaponService implements Listener {
 
     /** 把 60° 锥体铺满紫色烟花粒子（只发给本局玩家）。 */
     private void tracerCone(MatchSession session, Player player, Location eye, WeaponSpec spec, double range) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        ShopService shop = plugin == null ? null : plugin.shopService();
+        McGOPlayerData data = shop == null ? null : shop.data(player);
+        if (data != null && !data.trailParticlesEnabled) {
+            return;
+        }
+        ShopCatalog.ShopItem trail = shop == null ? null : shop.equippedTrail(data);
+        boolean defaultTrail = trail == null || trail.tier() == ShopCatalog.Tier.DEFAULT;
         java.util.Random random = new java.util.Random();
         float baseYaw = player.getLocation().getYaw();
         float basePitch = player.getLocation().getPitch();
@@ -714,9 +725,14 @@ public final class WeaponService implements Listener {
                     || viewer.getLocation().distanceSquared(eye) > 32 * 32) {
                 continue;
             }
-            for (Location point : points) {
-                viewer.spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
-                        new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+            for (int i = 0; i < points.size(); i++) {
+                Location point = points.get(i);
+                if (defaultTrail) {
+                    viewer.spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
+                            new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+                } else {
+                    shop.spawnTrail(viewer, trail, point, i);
+                }
             }
         }
     }

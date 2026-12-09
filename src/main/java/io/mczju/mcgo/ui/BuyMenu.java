@@ -170,7 +170,7 @@ public final class BuyMenu {
                 player.sendMessage(Component.text("当前栏位没有这把武器。", NamedTextColor.RED));
                 return;
             }
-            player.getInventory().setItem(targetSlot, null);
+            player.getInventory().setItem(targetSlot, items.slotPlaceholder(targetSlot));
             session.addMoney(player.getUniqueId(), spec.price());
             player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_LEATHER, 0.6f, 1.2f);
             player.sendMessage(Component.text("已退款 " + spec.name() + "，返还 " + spec.price() + " 金币。",
@@ -203,6 +203,7 @@ public final class BuyMenu {
 
     private static void handleKit(Player player, McGOGame game, MatchSession session,
                                   McGOPlugin plugin, boolean rightClick) {
+        ItemFactory items = plugin.weaponService().items();
         if (session.teamOf(player.getUniqueId()) == session.attackTeam()) {
             player.sendMessage(Component.text("拆弹器仅防守方可购买。", NamedTextColor.RED));
             return;
@@ -213,7 +214,7 @@ public final class BuyMenu {
                 return;
             }
             session.removeKit(player.getUniqueId());
-            player.getInventory().setItem(4, null);
+            player.getInventory().setItem(4, items.slotPlaceholder(4));
             session.addMoney(player.getUniqueId(), 300);
             player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
             open(player, game, "EQUIPMENT");
@@ -254,7 +255,11 @@ public final class BuyMenu {
         } catch (IllegalArgumentException e) {
             return;
         }
+        ItemFactory items = plugin.weaponService().items();
         ItemStack current = player.getInventory().getItem(3);
+        if (items.isSlotPlaceholder(current, 3)) {
+            current = null;
+        }
         var currentType = plugin.grenades().type(current);
         if (rightClick) {
             if (currentType != type) {
@@ -262,7 +267,7 @@ public final class BuyMenu {
                 return;
             }
             if (current.getAmount() <= 1) {
-                player.getInventory().setItem(3, null);
+                player.getInventory().setItem(3, items.slotPlaceholder(3));
             } else {
                 current.setAmount(current.getAmount() - 1);
             }
@@ -334,7 +339,7 @@ public final class BuyMenu {
                 player.sendMessage(Component.text("没有可退款的投掷物。", NamedTextColor.RED));
             } else {
                 if (stack.getAmount() <= 1) {
-                    player.getInventory().setItem(3, null);
+                    player.getInventory().setItem(3, plugin.weaponService().items().slotPlaceholder(3));
                 } else {
                     stack.setAmount(stack.getAmount() - 1);
                 }
@@ -347,7 +352,7 @@ public final class BuyMenu {
         if ("EQUIPMENT".equals(category)) {
             if (session.hasKit(player.getUniqueId())) {
                 session.removeKit(player.getUniqueId());
-                player.getInventory().setItem(4, null);
+                player.getInventory().setItem(4, plugin.weaponService().items().slotPlaceholder(4));
                 session.addMoney(player.getUniqueId(), 300);
                 player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
             } else if (session.armorLevel(player.getUniqueId()) > 0) {
@@ -370,7 +375,7 @@ public final class BuyMenu {
         }
         String id = plugin.weaponService().items().weaponId(stack);
         WeaponSpec spec = plugin.weapons().weapon(id);
-        player.getInventory().setItem(targetSlot, null);
+        player.getInventory().setItem(targetSlot, plugin.weaponService().items().slotPlaceholder(targetSlot));
         int refund = spec == null ? 0 : spec.price();
         session.addMoney(player.getUniqueId(), refund);
         player.sendMessage(Component.text("已退款，返还 " + refund + " 金币。", NamedTextColor.GREEN));

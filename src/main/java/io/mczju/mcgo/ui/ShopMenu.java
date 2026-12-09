@@ -244,6 +244,15 @@ public final class ShopMenu {
     }
 
     private static boolean isEquipped(McGOPlayerData data, ShopCatalog.ShopItem item) {
+        if (item.tier() == ShopCatalog.Tier.DEFAULT) {
+            String equipped = switch (item.category()) {
+                case TRAIL -> data.equippedTrail;
+                case HIT -> data.equippedHitEffect;
+                case KNIFE -> data.equippedKnife;
+            };
+            return equipped == null || equipped.isBlank() || "default".equals(equipped)
+                    || item.id().equals(equipped);
+        }
         return switch (item.category()) {
             case TRAIL -> item.id().equals(data.equippedTrail);
             case HIT -> item.id().equals(data.equippedHitEffect);

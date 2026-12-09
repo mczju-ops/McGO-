@@ -68,6 +68,13 @@ public final class ChatService implements Listener {
             event.setCancelled(true);
             return;
         }
+        if (plain.regionMatches(true, 0, "pay ", 0, 4)) {
+            event.setCancelled(true);
+            String body = plain.substring(4).trim();
+            Bukkit.getScheduler().runTask(plugin, () -> handlePay(player, session, body));
+            return;
+        }
+
         boolean globalPrefix = plain.startsWith("!");
         String text = globalPrefix ? plain.substring(1).trim() : plain;
         if (text.isEmpty()) {
@@ -105,6 +112,47 @@ public final class ChatService implements Listener {
                 .append(sourceDisplayName)
                 .append(Component.text(": ", NamedTextColor.GRAY))
                 .append(content));
+    }
+
+    private void handlePay(Player sender, MatchSession session, String body) {
+        if (!session.isDefuse()) {
+            sender.sendMessage(Component.text("只有爆破模式有局内金币。", NamedTextColor.RED));
+            return;
+        }
+        String[] parts = body.split("\\s+");
+        if (parts.length != 2) {
+            sender.sendMessage(Component.text("用法：pay <队友名> <金额>", NamedTextColor.YELLOW));
+            return;
+        }
+        int amount;
+        try {
+            amount = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            sender.sendMessage(Component.text("金额必须是正整数。", NamedTextColor.RED));
+            return;
+        }
+        if (amount <= 0) {
+            sender.sendMessage(Component.text("金额必须是正整数。", NamedTextColor.RED));
+            return;
+        }
+        Player target = Bukkit.getPlayerExact(parts[0]);
+        if (target == null || target.equals(sender)) {
+            sender.sendMessage(Component.text("找不到该队友。", NamedTextColor.RED));
+            return;
+        }
+        if (!(new PlayerExt(target).getGame() instanceof McGOGame targetGame)
+                || targetGame.session() != session) {
+            sender.sendMessage(Component.text("对方不在同一局。", NamedTextColor.RED));
+            return;
+        }
+        if (!session.transferMoney(sender.getUniqueId(), target.getUniqueId(), amount)) {
+            sender.sendMessage(Component.text("转账失败：只能转给同队，且余额要足够。", NamedTextColor.RED));
+            return;
+        }
+        sender.sendMessage(Component.text("已向 " + target.getName() + " 转账 " + amount + " 金币。",
+                NamedTextColor.GREEN));
+        target.sendMessage(Component.text(sender.getName() + " 向你转账 " + amount + " 金币。",
+                NamedTextColor.GREEN));
     }
 
     private boolean allowRate(UUID uuid) {

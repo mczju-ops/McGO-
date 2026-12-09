@@ -18,6 +18,7 @@ import io.mczju.mcgo.game.ArmorService;
 import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
 import io.mczju.mcgo.game.GrenadeService;
+import io.mczju.mcgo.game.InventoryGuard;
 import io.mczju.mcgo.game.LeaveReturnListener;
 import io.mczju.mcgo.chat.ChatService;
 import io.mczju.mcgo.map.BindingCommands;
@@ -140,6 +141,7 @@ public final class McGOPlugin extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
         getServer().getPluginManager().registerEvents(new DeathService(this), this);
+        getServer().getPluginManager().registerEvents(new InventoryGuard(this), this);
         getServer().getPluginManager().registerEvents(new BuyHotkeyListener(), this);
         getServer().getPluginManager().registerEvents(new LeaveReturnListener(this), this);
         registerCommands();

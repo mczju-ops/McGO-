@@ -163,59 +163,75 @@ public final class CorpseService implements Listener {
     }
 
     private void handleBombSwap(Player player, ArmorStand stand, Corpse corpse, MatchSession session) {
-        if (session.teamOf(player.getUniqueId()) != session.attackTeam()) {
-            player.sendMessage(Component.text("防守方不能拾取炸弹。", NamedTextColor.RED));
-            return;
-        }
         ItemStack held = player.getInventory().getItemInMainHand();
+        ItemFactory items = plugin.weaponService().items();
+        boolean attacker = session.teamOf(player.getUniqueId()) == session.attackTeam();
         if (plugin.bombService().isBomb(held)) {
             player.sendMessage(Component.text("不能把炸弹放回尸体。", NamedTextColor.RED));
             return;
         }
-        if (!plugin.bombService().isPlaceholder(held)) {
-            player.sendMessage(Component.text("需要手持占位符才能换包。", NamedTextColor.RED));
+        // 5 号槽的炸弹占位符才是“取包”；其余情况（防守方/手持枪）走武器交换。
+        if (attacker && items.isSlotPlaceholder(held, 4)) {
+            player.getInventory().setItemInMainHand(plugin.bombService().bombItem());
+            corpses.put(corpse.stand(), new Corpse(corpse.stand(), corpse.owner(), corpse.session(),
+                    corpse.primary(), corpse.secondary(), false));
+            stand.getPersistentDataContainer().set(hasBombKey, PersistentDataType.BYTE, (byte) 0);
+            player.sendMessage(Component.text("已从尸体换出炸弹。", NamedTextColor.RED));
             return;
         }
-        player.getInventory().setItemInMainHand(plugin.bombService().bombItem());
-        corpses.put(corpse.stand(), new Corpse(corpse.stand(), corpse.owner(), corpse.session(),
-                corpse.primary(), corpse.secondary(), false));
-        stand.getPersistentDataContainer().set(hasBombKey, PersistentDataType.BYTE, (byte) 0);
-        player.sendMessage(Component.text("已从尸体换出炸弹。", NamedTextColor.RED));
+        if (items.isWeapon(held) || items.isSlotPlaceholder(held, 0) || items.isSlotPlaceholder(held, 1)) {
+            handleWeaponSwap(player, stand, corpse);
+            return;
+        }
+        player.sendMessage(Component.text(attacker
+                ? "手持 5 号槽占位符取包，或手持 1/2 号槽武器换枪。"
+                : "请手持 1/2 号槽武器与尸体换枪。", NamedTextColor.RED));
     }
 
     private void handleWeaponSwap(Player player, ArmorStand stand, Corpse corpse) {
         ItemStack held = player.getInventory().getItemInMainHand();
         ItemFactory items = plugin.weaponService().items();
-        if (!items.isWeapon(held)) {
-            player.sendMessage(Component.text("小刀和投掷物不能交换。", NamedTextColor.RED));
+        int heldSlot = player.getInventory().getHeldItemSlot();
+        boolean placeholder = items.isSlotPlaceholder(held, heldSlot);
+        if (!items.isWeapon(held) && !placeholder) {
+            player.sendMessage(Component.text("小刀、投掷物和其他槽位不能交换。", NamedTextColor.RED));
             return;
         }
-        WeaponSpec spec = plugin.weapons() == null ? null : plugin.weapons().weapon(items.weaponId(held));
-        if (spec == null) {
-            return;
-        }
-        boolean pistol = "PISTOL".equalsIgnoreCase(spec.category());
-        int expectedSlot = pistol ? 1 : 0;
-        if (player.getInventory().getHeldItemSlot() != expectedSlot) {
-            player.sendMessage(Component.text(pistol ? "请手持 2 号槽的手枪再交换。" : "请手持 1 号槽的主武器再交换。",
-                    NamedTextColor.RED));
-            return;
+        WeaponSpec spec = items.isWeapon(held) && plugin.weapons() != null
+                ? plugin.weapons().weapon(items.weaponId(held)) : null;
+        boolean pistol;
+        if (placeholder) {
+            if (heldSlot != 0 && heldSlot != 1) {
+                player.sendMessage(Component.text("只有 1/2 号槽的空槽位可以换枪。", NamedTextColor.RED));
+                return;
+            }
+            pistol = heldSlot == 1;
+        } else {
+            if (spec == null) {
+                return;
+            }
+            pistol = "PISTOL".equalsIgnoreCase(spec.category());
+            if (heldSlot != (pistol ? 1 : 0)) {
+                player.sendMessage(Component.text(pistol ? "请手持 2 号槽的手枪再交换。" : "请手持 1 号槽的主武器再交换。",
+                        NamedTextColor.RED));
+                return;
+            }
         }
         ItemStack theirs = pistol ? corpse.secondary() : corpse.primary();
         if (theirs == null || !items.isWeapon(theirs)) {
             player.sendMessage(Component.text("该槽位没有武器。", NamedTextColor.RED));
             return;
         }
-        player.getInventory().setItem(expectedSlot, theirs);
+        player.getInventory().setItem(pistol ? 1 : 0, theirs);
         ItemStack newPrimary = corpse.primary();
         ItemStack newSecondary = corpse.secondary();
         if (pistol) {
-            newSecondary = held;
+            newSecondary = placeholder ? null : held;
         } else {
-            newPrimary = held;
+            newPrimary = placeholder ? null : held;
         }
         corpses.put(corpse.stand(), new Corpse(corpse.stand(), corpse.owner(), corpse.session(),
-                newPrimary, newSecondary, false));
+                newPrimary, newSecondary, corpse.hasBomb()));
         stand.setHelmet(head(corpse.owner(), newPrimary, newSecondary));
         player.sendMessage(Component.text("已与尸体交换武器。", NamedTextColor.GREEN));
     }

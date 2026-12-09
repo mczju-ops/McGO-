@@ -292,6 +292,26 @@ public final class MatchSession {
         }
     }
 
+    /** 局内转账：仅爆破、仅同队、金额必须为正；不做手续费。 */
+    public boolean transferMoney(UUID from, UUID to, int amount) {
+        if (!isDefuse() || amount <= 0 || from == null || to == null || from.equals(to)) {
+            return false;
+        }
+        TeamColor fromTeam = teams.get(from);
+        TeamColor toTeam = teams.get(to);
+        if (fromTeam == null || fromTeam != toTeam) {
+            return false;
+        }
+        int balance = moneyOf(from);
+        if (balance < amount) {
+            return false;
+        }
+        money.put(from, balance - amount);
+        addMoney(to, amount);
+        updateSidebar();
+        return true;
+    }
+
     public void addMoney(UUID uuid, int amount) {
         if (amount <= 0) {
             return;
@@ -623,7 +643,7 @@ public final class MatchSession {
             assignTeam(uuid);
             spectators.remove(uuid);
             money.putIfAbsent(uuid, EconomyRules.START_COINS);
-            ext.player().setGameMode(GameMode.SURVIVAL);
+            ext.player().setGameMode(GameMode.ADVENTURE);
             promoted.add(uuid);
             ext.player().sendMessage(Component.text("下一回合转正，开始购买。", NamedTextColor.GREEN));
             redOpen = teamCount(TeamColor.RED) < teamCap();
@@ -711,6 +731,11 @@ public final class MatchSession {
             } else if (team == attackTeam.opposite()) {
                 defendersAlive++;
             }
+        }
+        // 已下包后即使进攻方全灭也不能结束：必须拆包或等爆炸。
+        if (bombPlanted && attackersAlive <= 0) {
+            updateSidebar();
+            return;
         }
         RoundOutcome.Outcome outcome = RoundOutcome.decide(false, false, attackersAlive,
                 defendersAlive, false, bombPlanted);
@@ -1055,6 +1080,8 @@ public final class MatchSession {
             updateSidebar();
             return;
         }
+        // 局内一律冒险模式：禁止拆/放方块，枪械仍可左右键。
+        bukkitPlayer.setGameMode(GameMode.ADVENTURE);
         if (!isFfa() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
             assignTeam(player.getUniqueId());
         }
@@ -1416,13 +1443,23 @@ public final class MatchSession {
         if (plugin != null && plugin.roomBindings() != null) {
             var binding = plugin.roomBindings().get(room.getRoomName());
             if (binding != null && binding.waiting != null) {
-                return binding.waiting;
+                return spreadWaiting(binding.waiting);
             }
         }
         if (room.waitLocation != null && room.waitLocation.getWorld() != null) {
-            return room.waitLocation;
+            return spreadWaiting(room.waitLocation);
         }
         return player.getWorld().getSpawnLocation();
+    }
+
+    /** 等待区落点 ±2 格随机散开，避免所有人叠在一个方块上。 */
+    private Location spreadWaiting(Location base) {
+        if (base == null) {
+            return null;
+        }
+        Location location = base.clone();
+        location.add(random.nextDouble() * 4.0 - 2.0, 0.0, random.nextDouble() * 4.0 - 2.0);
+        return location;
     }
 
     /** 选完枪/回合开始后的战斗出生点。 */
@@ -1504,7 +1541,7 @@ public final class MatchSession {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
-        player.setGameMode(GameMode.SURVIVAL);
+        player.setGameMode(GameMode.ADVENTURE);
         applyMatchEffects(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
@@ -1559,7 +1596,7 @@ public final class MatchSession {
         loadoutDeadline.remove(player.getUniqueId());
         lastLoadout.put(player.getUniqueId(), weaponId);
         dead.remove(player.getUniqueId());
-        player.setGameMode(GameMode.SURVIVAL);
+        player.setGameMode(GameMode.ADVENTURE);
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
@@ -1600,6 +1637,7 @@ public final class MatchSession {
      * 与 {@link #prepareRespawn} 的区别是**不删除已购买的武器**。
      */
     private void prepareRoundSurvivor(Player player) {
+        player.setGameMode(GameMode.ADVENTURE);
         Location location = respawnLocation(player);
         if (location != null) {
             player.teleport(location);
@@ -1612,6 +1650,7 @@ public final class MatchSession {
         if (plugin != null && plugin.weaponService() != null) {
             plugin.weaponService().resetCombatState(player);
             refillAmmo(plugin, player);
+            plugin.weaponService().items().fillEmptySlots(player);
         }
         if (isDefuse() && plugin != null && plugin.armorService() != null) {
             TeamColor team = teams.get(player.getUniqueId());

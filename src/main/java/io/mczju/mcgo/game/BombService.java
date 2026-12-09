@@ -52,7 +52,6 @@ public final class BombService implements Listener {
 
     private final McGOPlugin plugin;
     private final NamespacedKey bombKey;
-    private final NamespacedKey placeholderKey;
     private final NamespacedKey kitKey;
     private final Random random = new Random();
 
@@ -82,7 +81,6 @@ public final class BombService implements Listener {
     public BombService(McGOPlugin plugin) {
         this.plugin = plugin;
         this.bombKey = new NamespacedKey(plugin, "bomb_item");
-        this.placeholderKey = new NamespacedKey(plugin, "bomb_placeholder");
         this.kitKey = new NamespacedKey(plugin, "defuse_kit");
     }
 
@@ -115,6 +113,8 @@ public final class BombService implements Listener {
                 }
                 if (session.hasKit(player.getUniqueId())) {
                     bukkit.getInventory().setItem(4, kitItem());
+                } else {
+                    bukkit.getInventory().setItem(4, placeholderItem());
                 }
             }
         }
@@ -136,13 +136,11 @@ public final class BombService implements Listener {
     }
 
     public ItemStack placeholderItem() {
-        ItemStack stack = new ItemStack(Material.GRAY_DYE);
-        var meta = stack.getItemMeta();
-        meta.displayName(Component.text("炸弹占位符", NamedTextColor.DARK_GRAY));
-        meta.lore(List.of(Component.text("队友拿到炸弹后，用占位符换包", NamedTextColor.GRAY)));
-        meta.getPersistentDataContainer().set(placeholderKey, PersistentDataType.BYTE, (byte) 1);
-        stack.setItemMeta(meta);
-        return stack;
+        var items = plugin.weaponService() == null ? null : plugin.weaponService().items();
+        if (items != null) {
+            return items.slotPlaceholder(4, "炸弹占位符");
+        }
+        return new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
     }
 
     public ItemStack kitItem() {
@@ -167,8 +165,8 @@ public final class BombService implements Listener {
     }
 
     public boolean isPlaceholder(ItemStack stack) {
-        return stack != null && stack.hasItemMeta()
-                && stack.getItemMeta().getPersistentDataContainer().has(placeholderKey, PersistentDataType.BYTE);
+        var items = plugin.weaponService() == null ? null : plugin.weaponService().items();
+        return items != null && items.isSlotPlaceholder(stack, 4);
     }
 
     // ------------------------------------------------------------------
@@ -237,6 +235,7 @@ public final class BombService implements Listener {
             return;
         }
         player.getInventory().setItemInMainHand(null);
+        player.getInventory().setItem(4, placeholderItem());
         TNTPrimed tnt = player.getWorld().spawn(location, TNTPrimed.class, entity -> {
             entity.setFuseTicks(BOMB_FUSE_TICKS);
             entity.setYield(0f);

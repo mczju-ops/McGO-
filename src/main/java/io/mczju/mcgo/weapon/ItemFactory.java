@@ -28,11 +28,45 @@ public final class ItemFactory {
     private final NamespacedKey weaponKey;
     private final NamespacedKey ammoKey;
     private final NamespacedKey knifeKey;
+    private final NamespacedKey slotPlaceholderKey;
 
     public ItemFactory(JavaPlugin plugin) {
         this.weaponKey = new NamespacedKey(plugin, "weapon");
         this.ammoKey = new NamespacedKey(plugin, "ammo");
         this.knifeKey = new NamespacedKey(plugin, "knife");
+        this.slotPlaceholderKey = new NamespacedKey(plugin, "slot_placeholder");
+    }
+
+    /** 1~5 号槽中“没有对应物品”的灰色玻璃占位符；协同换枪/换包靠它判断栏位。 */
+    public ItemStack slotPlaceholder(int slot) {
+        return slotPlaceholder(slot, "空槽位 · " + (slot + 1) + "号");
+    }
+
+    public ItemStack slotPlaceholder(int slot, String name) {
+        ItemStack stack = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text(name, NamedTextColor.DARK_GRAY)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(Component.text("该栏位没有装备", NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false)));
+        meta.getPersistentDataContainer().set(slotPlaceholderKey, PersistentDataType.INTEGER, slot);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    public boolean isSlotPlaceholder(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer()
+                .has(slotPlaceholderKey, PersistentDataType.INTEGER);
+    }
+
+    public boolean isSlotPlaceholder(ItemStack stack, int slot) {
+        if (!isSlotPlaceholder(stack)) {
+            return false;
+        }
+        Integer value = stack.getItemMeta().getPersistentDataContainer()
+                .get(slotPlaceholderKey, PersistentDataType.INTEGER);
+        return value != null && value == slot;
     }
 
     public ItemStack createWeapon(WeaponSpec spec, int ammo, boolean scoped) {
@@ -151,10 +185,23 @@ public final class ItemFactory {
         }
     }
 
+    /** 仅补空槽，不覆盖已有物品；用于回合准备保留武器时。 */
+    public void fillEmptySlots(Player player) {
+        for (int slot = 0; slot <= 4; slot++) {
+            ItemStack current = player.getInventory().getItem(slot);
+            if (current == null || current.getType().isAir()) {
+                player.getInventory().setItem(slot, slotPlaceholder(slot));
+            }
+        }
+    }
+
     public void giveDefaultLoadout(Player player, WeaponCatalog catalog) {
         WeaponSpec pistol = catalog.weapon(catalog.defaultPistol());
         if (pistol == null) {
             return;
+        }
+        for (int slot = 0; slot <= 4; slot++) {
+            player.getInventory().setItem(slot, slotPlaceholder(slot));
         }
         player.getInventory().setItem(1, createWeapon(pistol, pistol.magazine(), false));
         String skin = "default";
