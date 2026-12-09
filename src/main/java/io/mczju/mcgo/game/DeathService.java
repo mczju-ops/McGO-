@@ -32,6 +32,8 @@ public final class DeathService implements Listener {
         }
         MatchSession session = game.session();
 
+        // 局内使用自定义击杀播报，屏蔽原版 "XX died"。
+        event.deathMessage(null);
         // 局内死亡不掉落；枪/刀由会话结束统一清理。
         event.setKeepInventory(true);
         event.setDroppedExp(0);
@@ -43,6 +45,9 @@ public final class DeathService implements Listener {
             killer = victim.getKiller().getUniqueId();
         }
         session.addKill(killer, victim.getUniqueId());
+        String weapon = session.weaponOf(victim.getUniqueId());
+        boolean headshot = session.consumeHeadshot(victim.getUniqueId());
+        session.broadcastKill(killer, victim.getUniqueId(), weapon, headshot);
         if (plugin.weaponService() != null) {
             plugin.weaponService().clearDamager(victim);
         }

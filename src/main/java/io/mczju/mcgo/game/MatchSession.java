@@ -14,9 +14,12 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -67,6 +70,9 @@ public final class MatchSession {
     private final Set<UUID> kits = new HashSet<>();
     private final Map<UUID, Integer> armorLevel = new HashMap<>();
     private final Set<UUID> dead = new HashSet<>();
+    /** 最近一次击杀使用的武器/爆炸物，供自定义击杀播报读取。 */
+    private final Map<UUID, String> lastWeapon = new HashMap<>();
+    private final Set<UUID> headshotVictims = new HashSet<>();
     /** FFA/TDM 已在等待区、正在选枪的玩家；此状态不能开火/被命中。 */
     private final Set<UUID> awaitingLoadout = new HashSet<>();
     /** 上次确认的武器；关闭选枪界面时用它兜底，没有则用默认手枪。 */
@@ -198,6 +204,67 @@ public final class MatchSession {
     private void markAwaitingLoadout(UUID uuid) {
         awaitingLoadout.add(uuid);
         loadoutDeadline.put(uuid, Bukkit.getCurrentTick() + 30 * 20);
+    }
+
+    public void markWeapon(UUID victim, String weapon) {
+        if (victim != null && weapon != null && !weapon.isBlank()) {
+            lastWeapon.put(victim, weapon);
+        }
+    }
+
+    public String weaponOf(UUID victim) {
+        return lastWeapon.get(victim);
+    }
+
+    public void markHeadshot(UUID victim) {
+        if (victim != null) {
+            headshotVictims.add(victim);
+        }
+    }
+
+    public boolean consumeHeadshot(UUID victim) {
+        return headshotVictims.remove(victim);
+    }
+
+    public void clearHeadshot(UUID victim) {
+        headshotVictims.remove(victim);
+    }
+
+    /** 自定义击杀播报；只发给本局参与者（含观战），不显示原版“XX died”。 */
+    public void broadcastKill(UUID killer, UUID victim, String weapon, boolean headshot) {
+        Player victimPlayer = Bukkit.getPlayer(victim);
+        String victimName = victimPlayer == null ? "玩家" : victimPlayer.getName();
+        Component line;
+        if (killer == null || killer.equals(victim)) {
+            line = Component.text("[自杀] ", NamedTextColor.GRAY)
+                    .append(Component.text(victimName, NamedTextColor.WHITE))
+                    .append(Component.text(" 掉出了世界", NamedTextColor.GRAY));
+        } else {
+            Player killerPlayer = Bukkit.getPlayer(killer);
+            String killerName = killerPlayer == null ? "玩家" : killerPlayer.getName();
+            TeamColor killerTeam = teams.get(killer);
+            TeamColor victimTeam = teams.get(victim);
+            String weaponName = weapon == null || weapon.isBlank() ? "未知" : weapon;
+            String icon = "小刀".equals(weaponName) ? "◈ " : (isExplosiveName(weaponName) ? "✹ " : "");
+            Component linePart = Component.text("[击杀] ", NamedTextColor.GRAY)
+                    .append(Component.text(killerName, killerTeam == null ? NamedTextColor.WHITE : killerTeam.color()))
+                    .append(Component.text(" ▸ ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text(icon + weaponName, NamedTextColor.WHITE));
+            if (headshot) {
+                linePart = linePart.append(Component.text(" ▸ 爆头", NamedTextColor.GOLD));
+            }
+            line = linePart.append(Component.text(" ", NamedTextColor.GRAY))
+                    .append(Component.text(victimName, victimTeam == null ? NamedTextColor.WHITE : victimTeam.color()));
+        }
+        for (PlayerExt ext : players()) {
+            ext.player().sendMessage(line);
+        }
+        lastWeapon.remove(victim);
+    }
+
+    private boolean isExplosiveName(String weapon) {
+        return weapon.contains("手雷") || weapon.contains("闪光") || weapon.contains("毒气")
+                || weapon.contains("炸弹");
     }
 
     public void markSpawnProtected(UUID uuid, int ticks) {
@@ -972,6 +1039,8 @@ public final class MatchSession {
         awaitingLoadout.clear();
         loadoutDeadline.clear();
         lastLoadout.clear();
+        lastWeapon.clear();
+        headshotVictims.clear();
         spawnProtectionUntil.clear();
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
@@ -1180,6 +1249,8 @@ public final class MatchSession {
         awaitingLoadout.remove(uuid);
         loadoutDeadline.remove(uuid);
         lastLoadout.remove(uuid);
+        lastWeapon.remove(uuid);
+        headshotVictims.remove(uuid);
         spawnProtectionUntil.remove(uuid);
         spectators.remove(uuid);
         armorLevel.remove(uuid);
@@ -1423,8 +1494,28 @@ public final class MatchSession {
                 }
                 killerData.touch();
             }
+            killFeedback(killer, victim);
         }
         updateSidebar();
+    }
+
+    /** 击杀个人粒子/音效：只发给击杀者，不广播给全服。 */
+    private void killFeedback(UUID killer, UUID victim) {
+        Player killerPlayer = Bukkit.getPlayer(killer);
+        Player victimPlayer = Bukkit.getPlayer(victim);
+        if (killerPlayer == null || victimPlayer == null) {
+            return;
+        }
+        McGOPlayerData data = McGOPlugin.getInstance() == null
+                || McGOPlugin.getInstance().shopService() == null ? null
+                : McGOPlugin.getInstance().shopService().data(killerPlayer);
+        if (data != null && !data.hitParticlesEnabled) {
+            return;
+        }
+        Location at = victimPlayer.getLocation().add(0, 1.0, 0);
+        killerPlayer.spawnParticle(Particle.TOTEM_OF_UNDYING, at, 14, 0.35, 0.5, 0.35, 0.02);
+        killerPlayer.spawnParticle(Particle.CRIT, at, 18, 0.4, 0.4, 0.4, 0.05);
+        killerPlayer.playSound(killerPlayer.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.45f, 1.5f);
     }
 
     public void addHeadshot(UUID killer) {
@@ -1832,7 +1923,7 @@ public final class MatchSession {
                     && McGOPlugin.getInstance().shopService() != null) {
                 McGOPlayerData d = McGOPlugin.getInstance().shopService().data(player.player());
                 if (d != null && d.lowHealthWarning) {
-                    player.player().sendActionBar(Component.text("生命值低！", NamedTextColor.RED));
+                    lowHealthFeedback(player.player());
                 }
             }
             List<Component> lines = buildSidebarLines(uuid);
@@ -1841,6 +1932,26 @@ public final class MatchSession {
                 personal.update(lines);
             }
         }
+    }
+
+    /** 低血量：屏幕边缘红粒子 + 心跳；只用本人客户端粒子。 */
+    private void lowHealthFeedback(Player player) {
+        player.sendActionBar(Component.text("生命值低！", NamedTextColor.RED));
+        Location eye = player.getEyeLocation();
+        Vector forward = eye.getDirection();
+        Vector right = forward.clone().crossProduct(new Vector(0, 1, 0));
+        if (right.lengthSquared() < 0.001) {
+            right = new Vector(1, 0, 0);
+        }
+        right.normalize();
+        for (int i = -2; i <= 2; i++) {
+            Location point = eye.clone()
+                    .add(right.clone().multiply(i * 0.42))
+                    .add(forward.clone().multiply(1.1));
+            player.spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
+                    new Particle.DustOptions(org.bukkit.Color.fromRGB(255, 35, 35), 1.1f));
+        }
+        player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.35f, 1.15f);
     }
 
     private List<Component> buildSidebarLines(UUID uuid) {

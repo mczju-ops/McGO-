@@ -254,6 +254,7 @@ public final class GrenadeService implements Listener {
             }
             double damage = GrenadeMath.heDamage(distance);
             victim.setNoDamageTicks(0);
+            state.session.markWeapon(victim.getUniqueId(), "手雷");
             if (plugin.weaponService() != null) {
                 plugin.weaponService().applyDamage(victim, damage, state.owner);
             } else {
@@ -272,16 +273,18 @@ public final class GrenadeService implements Listener {
         playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
         for (Player victim : sessionPlayers(state.session)) {
             if (!state.session.isCombatReady(victim.getUniqueId())
-                    || state.session.isSpawnProtected(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
                     || victim.getWorld() != origin.getWorld()) {
                 continue;
             }
             double distance = victim.getLocation().distance(origin);
-            if (distance > GrenadeMath.FLASH_RADIUS || !hasLineOfSight(losPoint, victim)) {
+            // 贴脸时爆点常常在脚下，LOS 射线会被地面/碰撞箱挡住；近距离直接视为可见。
+            boolean pointBlank = distance <= 1.5;
+            if (distance > GrenadeMath.FLASH_RADIUS
+                    || (!pointBlank && !hasLineOfSight(losPoint, victim))) {
                 continue;
             }
-            double angle = 180.0;
+            double angle = 0.0;
             if (distance > 0.1) {
                 Vector toBlast = losPoint.toVector().subtract(victim.getEyeLocation().toVector());
                 angle = Math.toDegrees(victim.getEyeLocation().getDirection().angle(toBlast));
@@ -295,8 +298,32 @@ public final class GrenadeService implements Listener {
             if (current == null || current.getDuration() < duration) {
                 victim.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, duration, 0, false, false));
             }
+            // 局内永久夜视会把失明“顶亮”；闪光期间临时摘掉夜视，结束后恢复。
+            PotionEffect nightVision = victim.getPotionEffect(PotionEffectType.NIGHT_VISION);
+            if (nightVision != null) {
+                victim.removePotionEffect(PotionEffectType.NIGHT_VISION);
+                Bukkit.getScheduler().runTaskLater(plugin,
+                        () -> restoreNightVision(victim, state.session), duration + 5L);
+            }
             victim.playSound(victim.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.6f);
         }
+    }
+
+    /** 闪光结束后恢复局内永久夜视；若又被闪到，等这次失明结束再恢复。 */
+    private void restoreNightVision(Player victim, MatchSession session) {
+        if (!plugin.isEnabled() || !victim.isOnline()) {
+            return;
+        }
+        var game = new com.github.mczjuops.mczjugamecore.player.PlayerExt(victim).getGame();
+        if (!(game instanceof McGOGame mcgo) || mcgo.session() != session) {
+            return;
+        }
+        if (victim.getPotionEffect(PotionEffectType.BLINDNESS) != null) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> restoreNightVision(victim, session), 20L);
+            return;
+        }
+        victim.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION,
+                PotionEffect.INFINITE_DURATION, 0, false, false, true));
     }
 
     private void smoke(LiveGrenade state, Location location) {
@@ -353,6 +380,7 @@ public final class GrenadeService implements Listener {
                         continue;
                     }
                     viewer.setNoDamageTicks(0);
+                    state.session.markWeapon(viewer.getUniqueId(), "毒气");
                     if (plugin.weaponService() != null) {
                         plugin.weaponService().applyDamage(viewer, 6.0, state.owner);
                     } else {

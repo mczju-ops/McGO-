@@ -16,7 +16,7 @@ meta:
   knife-damage: 10.0
   reload-ammo: infinite
   hitscan: true
-  max-range: 72              # 用户裁定：72 格（48 格地图对角 > 64）
+  max-range: 128             # 用户裁定（2026-12-09）：命中/粒子上限 128 格
 
 weapons:
 

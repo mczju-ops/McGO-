@@ -459,6 +459,7 @@ public final class BombService implements Listener {
             double ratio = distance / BOMB_DAMAGE_RADIUS;
             double damage = Math.max(BOMB_DAMAGE_EDGE,
                     BOMB_DAMAGE_CENTER - (BOMB_DAMAGE_CENTER - BOMB_DAMAGE_EDGE) * ratio);
+            session.markWeapon(victim.getUniqueId(), "炸弹");
             victim.setNoDamageTicks(0);
             if (attacker != null) {
                 victim.damage(damage, attacker);

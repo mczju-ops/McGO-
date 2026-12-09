@@ -242,19 +242,33 @@ public final class CorpseService implements Listener {
         if (owner != null) {
             meta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
         }
-        ItemFactory items = plugin.weaponService().items();
-        String name = "空手";
-        ItemStack source = items.isWeapon(primary) ? primary
-                : (items.isWeapon(secondary) ? secondary : null);
-        if (source != null) {
-            var metaSource = source.getItemMeta();
-            name = metaSource.hasDisplayName()
-                    ? PlainTextComponentSerializer.plainText().serialize(metaSource.displayName())
-                    : "武器";
+        // 只显示枪名：优先主武器，没有主武器再显示手枪；绝不回退到玩家名。
+        String name = weaponLabel(primary);
+        if (name == null) {
+            name = weaponLabel(secondary);
+        }
+        if (name == null) {
+            name = "空手";
         }
         meta.displayName(Component.text(name, NamedTextColor.WHITE));
         head.setItemMeta(meta);
         return head;
+    }
+
+    private String weaponLabel(ItemStack stack) {
+        ItemFactory items = plugin.weaponService().items();
+        if (!items.isWeapon(stack)) {
+            return null;
+        }
+        String id = items.weaponId(stack);
+        WeaponSpec spec = plugin.weapons() == null ? null : plugin.weapons().weapon(id);
+        if (spec != null) {
+            return spec.name();
+        }
+        var meta = stack.getItemMeta();
+        return meta != null && meta.hasDisplayName()
+                ? PlainTextComponentSerializer.plainText().serialize(meta.displayName())
+                : "武器";
     }
 
     private ItemStack copy(ItemStack stack) {

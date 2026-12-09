@@ -230,6 +230,10 @@ public final class WeaponService implements Listener {
             event.setCancelled(true);
             return;
         }
+        MatchSession session = sessionOf(attacker);
+        if (session != null) {
+            session.markWeapon(victim.getUniqueId(), "小刀");
+        }
         event.setDamage(10.0);
     }
 
@@ -488,19 +492,26 @@ public final class WeaponService implements Listener {
                         && spec.headshotMultiplier() != 1.0;
                 double damage = CombatMath.damage(spec.damage(),
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
+                // 必须在 setHealth(0) 触发 PlayerDeathEvent 之前写击杀上下文。
+                session.markWeapon(target.getUniqueId(), spec.name());
+                if (headshot) {
+                    session.markHeadshot(target.getUniqueId());
+                }
                 damageService.apply(target, damage, player.getUniqueId());
-                if (headshot && target.getHealth() <= 0.0) {
+                if (headshot && target.getHealth() > 0.0) {
+                    session.clearHeadshot(target.getUniqueId());
+                } else if (headshot) {
                     session.addHeadshot(player.getUniqueId());
                 }
                 hitParticles(session, player, target, headshot, false);
                 hitSound(session, target, headshot);
-                tracer(session, player, eye, direction, distance);
+                tracer(session, player, spec, eye, direction, distance);
                 return;
             }
         }
 
         double visualDistance = blockHit == null ? range : blockDistance;
-        tracer(session, player, eye, direction, visualDistance);
+        tracer(session, player, spec, eye, direction, visualDistance);
         if (blockHit != null && blockHit.getHitBlock() != null) {
             particleForMatch(session, blockHit.getHitPosition().toLocation(player.getWorld()),
                     Particle.BLOCK, 6, 0.15, 0.15, 0.15, 0, blockHit.getHitBlock().getBlockData());
@@ -528,6 +539,7 @@ public final class WeaponService implements Listener {
                 continue;
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
+            session.markWeapon(target.getUniqueId(), spec.name());
             damageService.apply(target, damage, player.getUniqueId());
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
@@ -593,12 +605,10 @@ public final class WeaponService implements Listener {
         return result;
     }
 
-    private void tracer(MatchSession session, Player shooter, Location eye, Vector direction, double distance) {
+    private void tracer(MatchSession session, Player shooter, WeaponSpec spec,
+                        Location eye, Vector direction, double distance) {
         ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
         McGOPlayerData data = shop == null ? null : shop.data(shooter);
-        if (data != null && !data.trailParticlesEnabled) {
-            return;
-        }
         ShopCatalog.ShopItem trail = shop == null ? null : shop.equippedTrail(data);
         Location start = eye.clone()
                 .add(direction.clone().multiply(0.25))
@@ -608,8 +618,14 @@ public final class WeaponService implements Listener {
         for (double step = 1.0; step < distance; step += 2.0) {
             Location point = start.clone().add(direction.clone().multiply(step));
             for (Player viewer : viewers) {
+                if (spec.suppressed() && !canSeeSuppressed(session, shooter, viewer)) {
+                    continue;
+                }
+                if (!trailParticlesEnabled(shop, viewer)) {
+                    continue;
+                }
                 if (viewer.getWorld() == point.getWorld()
-                        && viewer.getLocation().distanceSquared(point) <= 32 * 32) {
+                        && viewer.getLocation().distanceSquared(point) <= 128 * 128) {
                     if (shop != null && trail != null) {
                         shop.spawnTrail(viewer, trail, point, stepIndex);
                     } else {
@@ -626,36 +642,65 @@ public final class WeaponService implements Listener {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
         ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
         McGOPlayerData data = shop == null ? null : shop.data(attacker);
-        boolean enabled = data == null || data.hitParticlesEnabled;
-        if (!enabled) {
-            return;
-        }
         if (shotgun) {
-            particleForMatch(session, location, Particle.DUST, 12, 0.3, 0.3, 0.3, 0,
+            particleForHit(session, location, Particle.DUST, 12, 0.3, 0.3, 0.3, 0,
                     new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
         } else if (shop != null && data != null) {
             ShopCatalog.ShopItem hit = shop.equippedHit(data);
             for (Player viewer : sessionPlayers(session)) {
+                if (!hitParticlesEnabled(shop, viewer)) {
+                    continue;
+                }
                 if (viewer.getWorld() == location.getWorld()
-                        && viewer.getLocation().distanceSquared(location) <= 48 * 48) {
+                        && viewer.getLocation().distanceSquared(location) <= 128 * 128) {
                     shop.spawnHit(viewer, hit, location);
                 }
             }
         } else {
-            particleForMatch(session, location, Particle.BLOCK, 8, 0.2, 0.2, 0.2, 0,
+            particleForHit(session, location, Particle.BLOCK, 8, 0.2, 0.2, 0.2, 0,
                     Material.IRON_BLOCK.createBlockData());
         }
         if (headshot) {
-            particleForMatch(session, entity.getEyeLocation(), Particle.RAID_OMEN,
+            particleForHit(session, entity.getEyeLocation(), Particle.RAID_OMEN,
                     12, 0.2, 0.2, 0.2, 0, null);
         }
+    }
+
+    /** 命中粒子按“每个观察者自己的设置”过滤，而不是被攻击者的开关一刀切。 */
+    private void particleForHit(MatchSession session, Location location, Particle particle,
+                                int count, double ox, double oy, double oz, double speed, Object data) {
+        ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
+        for (Player viewer : sessionPlayers(session)) {
+            if (!hitParticlesEnabled(shop, viewer)) {
+                continue;
+            }
+            if (viewer.getWorld() != location.getWorld()
+                    || viewer.getLocation().distanceSquared(location) > 128 * 128) {
+                continue;
+            }
+            if (data == null) {
+                viewer.spawnParticle(particle, location, count, ox, oy, oz, speed);
+            } else {
+                viewer.spawnParticle(particle, location, count, ox, oy, oz, speed, data);
+            }
+        }
+    }
+
+    private boolean hitParticlesEnabled(ShopService shop, Player viewer) {
+        McGOPlayerData data = shop == null ? null : shop.data(viewer);
+        return data == null || data.hitParticlesEnabled;
+    }
+
+    private boolean trailParticlesEnabled(ShopService shop, Player viewer) {
+        McGOPlayerData data = shop == null ? null : shop.data(viewer);
+        return data == null || data.trailParticlesEnabled;
     }
 
     private void particleForMatch(MatchSession session, Location location, Particle particle,
                                   int count, double ox, double oy, double oz, double speed, Object data) {
         for (Player viewer : sessionPlayers(session)) {
             if (viewer.getWorld() != location.getWorld()
-                    || viewer.getLocation().distanceSquared(location) > 48 * 48) {
+                    || viewer.getLocation().distanceSquared(location) > 128 * 128) {
                 continue;
             }
             if (data == null) {
@@ -699,13 +744,22 @@ public final class WeaponService implements Listener {
     }
 
     /** 把 60° 锥体铺满紫色烟花粒子（只发给本局玩家）。 */
+    /** 消音武器：敌人看不到弹道；队友/自己/观战可见。 */
+    private boolean canSeeSuppressed(MatchSession session, Player shooter, Player viewer) {
+        if (viewer.getUniqueId().equals(shooter.getUniqueId()) || session.isSpectator(viewer.getUniqueId())) {
+            return true;
+        }
+        if (session.isFfa()) {
+            return false;
+        }
+        var shooterTeam = session.teamOf(shooter.getUniqueId());
+        return shooterTeam != null && shooterTeam == session.teamOf(viewer.getUniqueId());
+    }
+
     private void tracerCone(MatchSession session, Player player, Location eye, WeaponSpec spec, double range) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         ShopService shop = plugin == null ? null : plugin.shopService();
         McGOPlayerData data = shop == null ? null : shop.data(player);
-        if (data != null && !data.trailParticlesEnabled) {
-            return;
-        }
         ShopCatalog.ShopItem trail = shop == null ? null : shop.equippedTrail(data);
         boolean defaultTrail = trail == null || trail.tier() == ShopCatalog.Tier.DEFAULT;
         java.util.Random random = new java.util.Random();
@@ -721,8 +775,14 @@ public final class WeaponService implements Listener {
             points.add(eye.clone().add(directionAt.multiply(distance)));
         }
         for (Player viewer : sessionPlayers(session)) {
+            if (spec.suppressed() && !canSeeSuppressed(session, player, viewer)) {
+                continue;
+            }
+            if (!trailParticlesEnabled(shop, viewer)) {
+                continue;
+            }
             if (viewer.getWorld() != eye.getWorld()
-                    || viewer.getLocation().distanceSquared(eye) > 32 * 32) {
+                    || viewer.getLocation().distanceSquared(eye) > 128 * 128) {
                 continue;
             }
             for (int i = 0; i < points.size(); i++) {
@@ -738,9 +798,8 @@ public final class WeaponService implements Listener {
     }
 
     private void recoil(Player player, WeaponSpec spec) {
-        // 只有 1t（1200 RPM）的极高射速才关闭视觉后坐力；2t 步枪（Creeper-47/Kravager）
-        // 必须保留，否则用户会感觉“后坐力消失”。
-        if (spec.fireInterval() <= 1) {
+        // 1t 默认关闭视觉后坐力；Vindicator 是用户点名要保留/加强的例外。
+        if (spec.fireInterval() <= 1 && !"vindicator".equals(spec.id())) {
             return;
         }
         McGOPlayerData data = plugin.shopService() == null ? null
@@ -748,13 +807,28 @@ public final class WeaponService implements Listener {
         if (data != null && data.shakeLevel <= 0) {
             return;
         }
-        float multiplier = data != null && data.shakeLevel >= 2 ? 1.4f : 1.0f;
+        float setting = data != null && data.shakeLevel >= 2 ? 1.4f : 1.0f;
+        float multiplier = setting * recoilMultiplier(spec);
         float kick = (spec.isSniper() ? 1.2f : spec.isShotgun() ? 1.2f
                 : spec.category().equalsIgnoreCase("RIFLE") ? 0.6f
                 : spec.category().equalsIgnoreCase("LMG") ? 0.4f : 0.3f) * multiplier;
         float yaw = (float) ((Math.random() * 0.6 - 0.3) * multiplier);
         // 04 §7.3：只能用相对角度，绝不能传绝对 yaw/pitch。
         player.setRotation(Angle.relative(yaw), Angle.relative(-kick));
+    }
+
+    /** 用户 2026-12-09 点名的后坐力倍率；其余武器 1.0。 */
+    private float recoilMultiplier(WeaponSpec spec) {
+        return switch (spec.id()) {
+            case "vindicator" -> 2.5f;
+            case "creeper47" -> 2.5f;
+            case "sculk" -> 2.8f;
+            case "nether", "quartz191" -> 2.5f;
+            case "phantom" -> 3.5f;
+            case "magma1014", "evoker8" -> 3.5f;
+            case "bridgekeeper", "illusioner700", "fortune", "awither" -> 3.5f;
+            default -> 1.0f;
+        };
     }
 
     private void playEmpty(Player player) {
