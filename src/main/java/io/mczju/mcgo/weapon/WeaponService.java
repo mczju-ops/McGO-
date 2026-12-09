@@ -59,12 +59,14 @@ public final class WeaponService implements Listener {
     private final ItemFactory items;
     private final DamageService damageService = new DamageService();
 
-    private final Map<UUID, Long> lastShotAt = new HashMap<>();
+    private final Map<UUID, Integer> lastShotTick = new HashMap<>();
     private final Map<UUID, BukkitTask> reloadTasks = new HashMap<>();
     private final Set<UUID> scoped = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
-    private final Map<UUID, Long> autoStartedAt = new HashMap<>();
+    /** 按住窗口：客户端按住右键约每 5t 才发一次 use 包，窗口内由 tick 补齐到精确射速。 */
+    private final Map<UUID, Long> autoHoldUntil = new HashMap<>();
+    private final Map<UUID, Long> autoLastUse = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -138,12 +140,19 @@ public final class WeaponService implements Listener {
             return;
         }
 
-        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
         if (spec.isAuto()) {
-            // 回滚到最初版本：保留 using 状态，靠 300ms 宽限 + PlayerStopUsingItemEvent 收尾。
+            // ACP 同款按住模型：不依赖 isHandRaised（刷新主手会清 using），
+            // 而是用 use 包刷新一个 tick 窗口，窗口内每 tick 按 fireInterval 补射。
+            UUID uuid = player.getUniqueId();
+            long now = Bukkit.getCurrentTick();
+            Long lastUse = autoLastUse.put(uuid, now);
+            long window = lastUse != null && now - lastUse <= 8 ? 6L : 5L;
+            autoHoldUntil.put(uuid, now + window);
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
             startAuto(player, stack, spec);
         } else {
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
             event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
             tryFire(player, stack, spec);
         }
@@ -152,7 +161,7 @@ public final class WeaponService implements Listener {
     @EventHandler
     public void onStopUsing(PlayerStopUsingItemEvent event) {
         Player player = event.getPlayer();
-        stopAuto(player.getUniqueId());
+        // AUTO 不在这里停：客户端按住时 use 包约每 5t 才来一次，靠 autoHoldUntil 窗口收尾。
         if (!scoped.remove(player.getUniqueId())) {
             return;
         }
@@ -199,8 +208,7 @@ public final class WeaponService implements Listener {
     @EventHandler
     public void onShootBow(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && items.isWeapon(event.getBow())) {
-            // AUTO 的 using 状态只用于判断按住，不能真的把弩箭射出去。
-            stopAuto(player.getUniqueId());
+            // 只取消原版弩箭；不要在这里 stopAuto，否则客户端每次举弩都会把连发任务停掉。
             event.setCancelled(true);
         }
     }
@@ -242,9 +250,8 @@ public final class WeaponService implements Listener {
             playEmpty(player);
             return;
         }
+        // 首发出膛由 tryFire 控制 tick 间隔；窗口内的补射由下面的 tick 任务负责。
         tryFire(player, stack, spec);
-        long startedAt = System.currentTimeMillis();
-        autoStartedAt.put(uuid, startedAt);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!player.isOnline() || player.isDead()) {
                 stopAuto(uuid);
@@ -255,7 +262,8 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            if (System.currentTimeMillis() - startedAt > 300 && !player.isHandRaised()) {
+            long now = Bukkit.getCurrentTick();
+            if (now > autoHoldUntil.getOrDefault(uuid, 0L)) {
                 stopAuto(uuid);
                 return;
             }
@@ -267,11 +275,11 @@ public final class WeaponService implements Listener {
                 stopAuto(uuid);
                 return;
             }
-            long now = System.currentTimeMillis();
-            long interval = Math.max(1, spec.fireInterval()) * 50L;
-            Long last = lastShotAt.get(uuid);
-            if (last == null || now - last >= interval) {
-                lastShotAt.put(uuid, now);
+            int nowTick = Bukkit.getCurrentTick();
+            int interval = Math.max(1, spec.fireInterval());
+            Integer last = lastShotTick.get(uuid);
+            if (last == null || nowTick - last >= interval) {
+                lastShotTick.put(uuid, nowTick);
                 fireOnce(player, current, spec);
             }
         }, 1L, 1L);
@@ -283,8 +291,11 @@ public final class WeaponService implements Listener {
         if (task != null) {
             task.cancel();
         }
-        autoStartedAt.remove(uuid);
+        autoHoldUntil.remove(uuid);
+        autoLastUse.remove(uuid);
+        lastShotTick.remove(uuid);
     }
+
     private void tryFire(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
         if (!canShoot(player) || reloadTasks.containsKey(uuid)) {
@@ -293,17 +304,16 @@ public final class WeaponService implements Listener {
         if (bursting.contains(uuid)) {
             return;
         }
-        long now = System.currentTimeMillis();
-        long interval = Math.max(1, spec.fireInterval()) * 50L;
-        Long last = lastShotAt.get(uuid);
-        if (last != null && now - last < interval) {
+        int nowTick = Bukkit.getCurrentTick();
+        Integer last = lastShotTick.get(uuid);
+        if (last != null && nowTick - last < Math.max(1, spec.fireInterval())) {
             return;
         }
         if (items.ammo(stack) <= 0) {
             playEmpty(player);
             return;
         }
-        lastShotAt.put(uuid, now);
+        lastShotTick.put(uuid, nowTick);
 
         if (spec.isBurst() && spec.burstCount() > 1) {
             if (!plugin.isEnabled()) {
@@ -341,7 +351,8 @@ public final class WeaponService implements Listener {
         }
         items.setAmmo(stack, ammo - 1);
         items.updateLore(stack, spec, ammo - 1, scoped.contains(player.getUniqueId()));
-        player.getInventory().setItemInMainHand(stack);
+        // 不要 setItemInMainHand：ItemStack 是背包镜像，原地改 meta 即可；
+        // 每发刷新物品会清掉客户端的 using 状态，射速被锁到 ~4 发/秒（ACP 同样不刷新）。
         player.sendActionBar(Component.text("弹药  " + (ammo - 1) + " / " + spec.magazine(),
                 ammo - 1 <= 2 ? NamedTextColor.RED : NamedTextColor.WHITE));
         shoot(player, spec);
@@ -417,7 +428,7 @@ public final class WeaponService implements Listener {
         stopReload(player);
         bursting.remove(player.getUniqueId());
         scoped.remove(player.getUniqueId());
-        lastShotAt.remove(player.getUniqueId());
+        lastShotTick.remove(player.getUniqueId());
     }
 
     private void toggleScope(Player player, ItemStack stack, WeaponSpec spec) {
@@ -710,8 +721,9 @@ public final class WeaponService implements Listener {
     }
 
     private void recoil(Player player, WeaponSpec spec) {
-        // 10 说高射速武器关闭视觉后坐力，只保留弹道；这里先不做弹道偏移。
-        if (spec.fireInterval() <= 2) {
+        // 只有 1t（1200 RPM）的极高射速才关闭视觉后坐力；2t 步枪（Creeper-47/Kravager）
+        // 必须保留，否则用户会感觉“后坐力消失”。
+        if (spec.fireInterval() <= 1) {
             return;
         }
         McGOPlayerData data = plugin.shopService() == null ? null
