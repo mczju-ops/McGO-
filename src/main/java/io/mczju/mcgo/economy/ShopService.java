@@ -122,6 +122,7 @@ public final class ShopService {
             case KNIFE -> data.equippedKnife = item.id();
         }
         data.touch();
+        goCoins.save(player.getUniqueId());
         player.sendMessage(Component.text("已装备 " + item.name(), NamedTextColor.GREEN));
     }
 
