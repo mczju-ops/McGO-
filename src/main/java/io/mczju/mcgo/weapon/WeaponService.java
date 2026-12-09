@@ -548,6 +548,7 @@ public final class WeaponService implements Listener {
             return false;
         }
         if (!session.isCombatReady(target.getUniqueId())
+                || session.isSpawnProtected(target.getUniqueId())
                 || target.getGameMode() == GameMode.SPECTATOR) {
             return false;
         }

@@ -11,6 +11,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.economy.GoCoinService;
+import io.mczju.mcgo.economy.LeaderboardService;
 import io.mczju.mcgo.economy.ShopCatalog;
 import io.mczju.mcgo.economy.ShopService;
 import io.mczju.mcgo.game.ArmorService;
@@ -18,7 +19,7 @@ import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
 import io.mczju.mcgo.game.GrenadeService;
 import io.mczju.mcgo.game.LeaveReturnListener;
-import io.mczju.mcgo.game.SpectatorChatListener;
+import io.mczju.mcgo.chat.ChatService;
 import io.mczju.mcgo.map.BindingCommands;
 import io.mczju.mcgo.map.BindingWandListener;
 import io.mczju.mcgo.map.MapService;
@@ -42,6 +43,7 @@ import io.mczju.mcgo.ui.TeamMenu;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -62,6 +64,7 @@ public final class McGOPlugin extends JavaPlugin {
     private ConfigManager configManager;
     private Messages messages;
     private GoCoinService goCoinService;
+    private LeaderboardService leaderboardService;
     private ShopCatalog shopCatalog;
     private ShopService shopService;
     private WeaponCatalog weaponCatalog;
@@ -94,6 +97,7 @@ public final class McGOPlugin extends JavaPlugin {
 
         try {
             this.goCoinService = new GoCoinService(this);
+            this.leaderboardService = new LeaderboardService();
             getServer().getPluginManager().registerEvents(goCoinService, this);
             this.shopCatalog = new ShopCatalog(this);
             this.shopService = new ShopService(this, shopCatalog, goCoinService);
@@ -118,7 +122,7 @@ public final class McGOPlugin extends JavaPlugin {
             getServer().getPluginManager().registerEvents(new BindingWandListener(this), this);
             this.grenadeService = new GrenadeService(this);
             getServer().getPluginManager().registerEvents(grenadeService, this);
-            getServer().getPluginManager().registerEvents(new SpectatorChatListener(), this);
+            getServer().getPluginManager().registerEvents(new ChatService(this), this);
             getServer().getPluginManager().registerEvents(weaponService, this);
             getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
         } catch (Throwable t) {
@@ -220,6 +224,46 @@ public final class McGOPlugin extends JavaPlugin {
                                 RoomListMenu.open(player);
                                 return Command.SINGLE_SUCCESS;
                             })
+                            .then(Commands.literal("help").executes(context -> {
+                                sendHelp(context.getSource().getSender());
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("join")
+                                    .then(Commands.argument("room", StringArgumentType.word())
+                                            .executes(context -> {
+                                                Player player = player(context.getSource().getSender());
+                                                if (player == null) {
+                                                    return Command.SINGLE_SUCCESS;
+                                                }
+                                                String room = StringArgumentType.getString(context, "room");
+                                                player.performCommand("mgc joinroom mcgo " + room);
+                                                return Command.SINGLE_SUCCESS;
+                                            })))
+                            .then(Commands.literal("ready").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                McGOGame game = gameOf(player);
+                                if (game == null || game.session() == null) {
+                                    player.sendMessage(Component.text("你还没有加入房间。"));
+                                } else {
+                                    game.session().toggleReady(player.getUniqueId());
+                                    player.sendMessage(Component.text("准备状态："
+                                            + (game.session().isReady(player.getUniqueId()) ? "已准备" : "未准备"),
+                                            NamedTextColor.GREEN));
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("top")
+                                    .executes(context -> {
+                                        showLeaderboard(context.getSource().getSender(), false);
+                                        return Command.SINGLE_SUCCESS;
+                                    })
+                                    .then(Commands.literal("today").executes(context -> {
+                                        showLeaderboard(context.getSource().getSender(), true);
+                                        return Command.SINGLE_SUCCESS;
+                                    })))
                             .then(Commands.literal("rooms").executes(context -> {
                                 Player player = player(context.getSource().getSender());
                                 if (player == null) {
@@ -526,6 +570,34 @@ public final class McGOPlugin extends JavaPlugin {
         }
     }
 
+    private void sendHelp(CommandSender sender) {
+        sender.sendMessage(Component.text("McGO 命令", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("/mcgo — 房间列表  ·  /mcgo join <房间> — 加入"));
+        sender.sendMessage(Component.text("/mcgo ready — 准备  ·  /mcgo team — 队伍  ·  /mcgo leave — 离开"));
+        sender.sendMessage(Component.text("/mcgo loadout — 死斗/TDM 选枪  ·  /mcgo buy — 爆破购买"));
+        sender.sendMessage(Component.text("/mcgo shop — 商店  ·  /mcgo settings — 个人设置"));
+        sender.sendMessage(Component.text("/mcgo profile [玩家] — 档案  ·  /mcgo top [today] — 排行榜"));
+    }
+
+    private void showLeaderboard(CommandSender sender, boolean daily) {
+        if (leaderboardService == null) {
+            sender.sendMessage(Component.text("排行榜服务未加载。", NamedTextColor.RED));
+            return;
+        }
+        var entries = leaderboardService.top(daily, 10);
+        sender.sendMessage(Component.text("McGO · " + leaderboardService.label(daily) + " Top " + entries.size(),
+                NamedTextColor.GOLD));
+        if (entries.isEmpty()) {
+            sender.sendMessage(Component.text("暂无数据。", NamedTextColor.GRAY));
+            return;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            var entry = entries.get(i);
+            sender.sendMessage(Component.text((i + 1) + ". " + entry.name(), NamedTextColor.WHITE)
+                    .append(Component.text("  " + entry.value(), NamedTextColor.YELLOW)));
+        }
+    }
+
     private void showProfile(CommandSender sender, java.util.UUID uuid, String name) {
         if (goCoinService == null) {
             sender.sendMessage(Component.text("玩家数据服务未加载。"));
@@ -573,6 +645,10 @@ public final class McGOPlugin extends JavaPlugin {
 
     public GoCoinService goCoins() {
         return goCoinService;
+    }
+
+    public LeaderboardService leaderboard() {
+        return leaderboardService;
     }
 
     public ShopCatalog shopCatalog() {

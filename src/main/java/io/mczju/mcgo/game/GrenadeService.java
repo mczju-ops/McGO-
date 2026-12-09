@@ -243,6 +243,7 @@ public final class GrenadeService implements Listener {
         playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
         for (Player victim : sessionPlayers(state.session)) {
             if (!state.session.isCombatReady(victim.getUniqueId())
+                    || state.session.isSpawnProtected(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
                     || victim.getWorld() != origin.getWorld()) {
                 continue;
@@ -271,6 +272,7 @@ public final class GrenadeService implements Listener {
         playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
         for (Player victim : sessionPlayers(state.session)) {
             if (!state.session.isCombatReady(victim.getUniqueId())
+                    || state.session.isSpawnProtected(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
                     || victim.getWorld() != origin.getWorld()) {
                 continue;

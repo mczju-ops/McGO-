@@ -71,6 +71,9 @@ public final class MatchSession {
     private final Set<UUID> awaitingLoadout = new HashSet<>();
     /** 上次确认的武器；关闭选枪界面时用它兜底，没有则用默认手枪。 */
     private final Map<UUID, String> lastLoadout = new HashMap<>();
+    private final Map<UUID, Integer> loadoutDeadline = new HashMap<>();
+    /** 出生保护到期 tick；只挡伤害，不用无敌标记（避免落盘/外泄）。 */
+    private final Map<UUID, Integer> spawnProtectionUntil = new HashMap<>();
     /** 爆破中途加入的观战者；下一回合准备时转正（02 §6）。 */
     private final Set<UUID> spectators = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
@@ -188,6 +191,27 @@ public final class MatchSession {
 
     public boolean isAwaitingLoadout(UUID uuid) {
         return awaitingLoadout.contains(uuid);
+    }
+
+    private void markAwaitingLoadout(UUID uuid) {
+        awaitingLoadout.add(uuid);
+        loadoutDeadline.put(uuid, Bukkit.getCurrentTick() + 30 * 20);
+    }
+
+    public void markSpawnProtected(UUID uuid, int ticks) {
+        spawnProtectionUntil.put(uuid, Bukkit.getCurrentTick() + Math.max(0, ticks));
+    }
+
+    public boolean isSpawnProtected(UUID uuid) {
+        Integer until = spawnProtectionUntil.get(uuid);
+        if (until == null) {
+            return false;
+        }
+        if (Bukkit.getCurrentTick() >= until) {
+            spawnProtectionUntil.remove(uuid);
+            return false;
+        }
+        return true;
     }
 
     /** 只有活着、已选枪、且在战斗阶段的玩家才能开火/被命中。 */
@@ -332,6 +356,10 @@ public final class MatchSession {
         return ready.contains(uuid);
     }
 
+    public boolean isSpectator(UUID uuid) {
+        return spectators.contains(uuid);
+    }
+
     public int teamCount(TeamColor team) {
         int count = 0;
         for (TeamColor value : teams.values()) {
@@ -407,7 +435,7 @@ public final class MatchSession {
         for (PlayerExt player : players()) {
             if (isFfa()) {
                 // FFA 先到等待区选枪，不再直接丢进随机出生点。
-                awaitingLoadout.add(player.getUniqueId());
+                markAwaitingLoadout(player.getUniqueId());
                 Location wait = respawnLocation(player.player());
                 if (wait != null) {
                     player.player().teleport(wait);
@@ -417,6 +445,7 @@ public final class MatchSession {
                 if (spawn != null) {
                     player.player().teleport(spawn);
                 }
+                markSpawnProtected(player.getUniqueId(), 30);
             }
             applyMatchEffects(player.player());
         }
@@ -629,6 +658,7 @@ public final class MatchSession {
                 if (spawn != null) {
                     player.player().teleport(spawn);
                 }
+                markSpawnProtected(player.getUniqueId(), 30);
             }
         }
         for (PlayerExt player : players()) {
@@ -909,7 +939,9 @@ public final class MatchSession {
             roundTask = null;
         }
         awaitingLoadout.clear();
+        loadoutDeadline.clear();
         lastLoadout.clear();
+        spawnProtectionUntil.clear();
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null) {
@@ -1112,7 +1144,9 @@ public final class MatchSession {
         ready.remove(uuid);
         dead.remove(uuid);
         awaitingLoadout.remove(uuid);
+        loadoutDeadline.remove(uuid);
         lastLoadout.remove(uuid);
+        spawnProtectionUntil.remove(uuid);
         spectators.remove(uuid);
         armorLevel.remove(uuid);
         kits.remove(uuid);
@@ -1338,14 +1372,16 @@ public final class MatchSession {
             }
             McGOPlayerData killerData = dataOf(killer);
             if (killerData != null) {
-                // 每日榜以 04:00 为界：减 4 小时再取日期。
-                String today = LocalDateTime.now().minusHours(4).toLocalDate().toString();
-                if (!today.equals(killerData.dailyDate)) {
-                    killerData.dailyDate = today;
-                    killerData.dailyKills = 0;
-                }
                 killerData.kills++;
-                killerData.dailyKills++;
+                if (isFfa()) {
+                    // 每日榜只统计 FFA；以 04:00 为界：减 4 小时再取日期。
+                    String today = LocalDateTime.now().minusHours(4).toLocalDate().toString();
+                    if (!today.equals(killerData.dailyDate)) {
+                        killerData.dailyDate = today;
+                        killerData.dailyKills = 0;
+                    }
+                    killerData.dailyKills++;
+                }
                 killerData.touch();
             }
         }
@@ -1520,6 +1556,7 @@ public final class MatchSession {
             return;
         }
         awaitingLoadout.remove(player.getUniqueId());
+        loadoutDeadline.remove(player.getUniqueId());
         lastLoadout.put(player.getUniqueId(), weaponId);
         dead.remove(player.getUniqueId());
         player.setGameMode(GameMode.SURVIVAL);
@@ -1541,6 +1578,7 @@ public final class MatchSession {
         if (spawn != null) {
             player.teleport(spawn);
         }
+        markSpawnProtected(player.getUniqueId(), 30);
         player.closeInventory();
         player.sendActionBar(Component.text("已选择 " + spec.name(), NamedTextColor.GREEN));
         updateSidebar();
@@ -1721,6 +1759,18 @@ public final class MatchSession {
                 continue;
             }
             UUID uuid = player.getUniqueId();
+            if (awaitingLoadout.contains(uuid)
+                    && nowTick >= loadoutDeadline.getOrDefault(uuid, (int) nowTick)) {
+                loadoutDeadline.remove(uuid);
+                McGOPlugin autoPlugin = McGOPlugin.getInstance();
+                if (autoPlugin != null) {
+                    Bukkit.getScheduler().runTask(autoPlugin, () -> {
+                        if (player.player().isOnline() && awaitingLoadout.contains(uuid)) {
+                            spawnWithLoadout(player.player(), lastLoadoutOrDefault(uuid));
+                        }
+                    });
+                }
+            }
             if (phase == MatchPhase.LIVE && nowTick % 20 == 0
                     && player.player().getHealth() <= 6.0
                     && McGOPlugin.getInstance() != null

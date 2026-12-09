@@ -71,6 +71,11 @@ public final class GoCoinService implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
                 ensure(player);
+                McGOPlayerData data = data(player.getUniqueId());
+                if (data != null && !player.getName().equals(data.lastKnownName)) {
+                    data.lastKnownName = player.getName();
+                    data.touch();
+                }
             }
         });
     }

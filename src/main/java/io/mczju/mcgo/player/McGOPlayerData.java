@@ -16,6 +16,9 @@ public final class McGOPlayerData extends JsonPlayerData {
 
     public long goCoins;
 
+    /** 最后一次已知游戏名，用于排行榜显示；离线也能显示。 */
+    public String lastKnownName = "";
+
     public int matches;
     public int wins;
     public int kills;
@@ -63,6 +66,10 @@ public final class McGOPlayerData extends JsonPlayerData {
     /** 旧档案补默认值；M5 首登只发一次 5000 Go 币。 */
     public void ensureDefaults() {
         boolean changed = false;
+        if (lastKnownName == null) {
+            lastKnownName = "";
+            changed = true;
+        }
         if (ownedTrails == null) {
             ownedTrails = new ArrayList<>();
             changed = true;
