@@ -85,6 +85,11 @@ public final class WeaponService implements Listener {
         return catalog;
     }
 
+    /** 给投掷物/炸弹用：走同一套吸收与 lastDamager 结算，避免原版减伤干扰数值。 */
+    public void applyDamage(LivingEntity victim, double damage, UUID attacker) {
+        damageService.apply(victim, damage, attacker);
+    }
+
     // ------------------------------------------------------------------
     // 输入
     // ------------------------------------------------------------------

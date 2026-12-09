@@ -100,6 +100,11 @@ modes:
       bossbar: true
       defuse-progress-in-actionbar: true
 
+# 对局增益（2026-12-09 追加；实现按此值挂药水效果）
+match-effects:
+  speed-amplifier: 1        # 速度 II
+  night-vision: true
+
 # 经济：草案公式 + 2026-12-08 追加封顶
 economy:
   start-coins: 1000

@@ -14,8 +14,12 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.time.Duration;
@@ -97,7 +101,9 @@ public final class MatchSession {
     private int bombSecondsLeft;
 
     private record PlayerSnapshot(double health, int food, float saturation,
-                                  double absorption, GameMode gameMode) {
+                                  double absorption, GameMode gameMode, double maxAbsorption,
+                                  PotionEffect speed, PotionEffect nightVision,
+                                  PotionEffect absorptionEffect) {
     }
 
     public MatchSession(McGOGame game, McGORoom room) {
@@ -186,6 +192,10 @@ public final class MatchSession {
             armorLevel.remove(uuid);
         } else {
             armorLevel.put(uuid, Math.min(2, level));
+        }
+        Player player = Bukkit.getPlayer(uuid);
+        if (player != null && isDefuse()) {
+            applyAbsorptionEffect(player);
         }
     }
 
@@ -388,7 +398,7 @@ public final class MatchSession {
             if (spawn != null) {
                 player.player().teleport(spawn);
             }
-            applyDefaultAbsorption(player.player());
+            applyMatchEffects(player.player());
         }
         ensureSidebar();
         for (PlayerExt player : players()) {
@@ -587,10 +597,7 @@ public final class MatchSession {
             }
         }
         for (PlayerExt player : players()) {
-            int armor = armorLevel(player.getUniqueId());
-            player.player().setAbsorptionAmount(isDefuse()
-                    ? (armor == 2 ? 12.0 : armor == 1 ? 8.0 : 0.0)
-                    : 12.0);
+            applyAbsorptionEffect(player.player());
             if (player.player().getOpenInventory().getTopInventory().getHolder()
                     instanceof io.mczju.mcgo.ui.McGoMenuHolder menu
                     && menu.type() == io.mczju.mcgo.ui.McGoMenuHolder.Type.BUY) {
@@ -677,7 +684,7 @@ public final class MatchSession {
         kits.clear();
         armorLevel.clear();
         for (PlayerExt player : players()) {
-            player.player().setAbsorptionAmount(0);
+            clearAbsorptionEffect(player.player());
             if (isDefuse() && current != null && current.grenades() != null) {
                 // 06 §6：爆破未使用的投掷物不跨回合保留。
                 current.grenades().removeItems(player.player());
@@ -714,7 +721,6 @@ public final class MatchSession {
             for (PlayerExt player : players()) {
                 prepareRespawn(player.player());
             }
-            broadcastHalfSwap();
             updateSidebar();
             beginPrep(DEFUSE_BUY_SECONDS, MatchPhase.PREP, "半场交换 · 第 " + roundNumber + " 回合");
             return;
@@ -738,35 +744,6 @@ public final class MatchSession {
                 updateTab(player);
             }
         }
-    }
-
-    private void broadcastHalfSwap() {
-        String attackers = namesOf(attackTeam);
-        String defenders = namesOf(attackTeam.opposite());
-        Component message = Component.text("半场交换：", NamedTextColor.GOLD)
-                .append(Component.text(defenders + " 防守", attackTeam.opposite().color()))
-                .append(Component.text(" / ", NamedTextColor.GRAY))
-                .append(Component.text(attackers + " 进攻", attackTeam.color()))
-                .append(Component.text("（队伍成员不变）", NamedTextColor.GRAY));
-        for (PlayerExt player : players()) {
-            player.player().sendMessage(message);
-        }
-        McGOPlugin plugin = McGOPlugin.getInstance();
-        if (plugin != null) {
-            plugin.getLogger().info("半场交换：红队=" + namesOf(TeamColor.RED)
-                    + " 蓝队=" + namesOf(TeamColor.BLUE)
-                    + " 进攻方=" + attackTeam.displayName());
-        }
-    }
-
-    private String namesOf(TeamColor team) {
-        List<String> names = new ArrayList<>();
-        for (PlayerExt player : players()) {
-            if (teams.get(player.getUniqueId()) == team) {
-                names.add(player.getName());
-            }
-        }
-        return names.isEmpty() ? team.displayName() : String.join("、", names);
     }
 
     private void endMatch() {
@@ -861,6 +838,10 @@ public final class MatchSession {
                 if (plugin.armorService() != null) {
                     plugin.armorService().remove(player.player());
                 }
+                if (plugin.isEnabled()) {
+                    // 对局结束/中止：回房间绑定的 return point，不再留在战斗区。
+                    teleportToReturn(player.player());
+                }
             }
             if (plugin.bombService() != null) {
                 plugin.bombService().cleanup(this);
@@ -876,6 +857,34 @@ public final class MatchSession {
             restoreSnapshot(player.player());
         }
         snapshots.clear();
+    }
+
+    private void teleportToReturn(Player player) {
+        Location target = returnLocation(player);
+        if (target != null) {
+            player.teleport(target);
+        }
+    }
+
+    private Location returnLocation(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            var binding = plugin.roomBindings().get(room.getRoomName());
+            if (binding != null && binding.returnPoint != null
+                    && binding.returnPoint.getWorld() != null) {
+                return binding.returnPoint;
+            }
+        }
+        if (room.returnLocation != null && room.returnLocation.getWorld() != null) {
+            return room.returnLocation;
+        }
+        if (plugin != null && plugin.config() != null) {
+            Location lobby = plugin.config().lobbySpawn();
+            if (lobby != null) {
+                return lobby;
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
@@ -929,7 +938,9 @@ public final class MatchSession {
             }
             plugin.weaponService().items().giveDefaultLoadout(bukkitPlayer, plugin.weapons());
         }
-        applyDefaultAbsorption(bukkitPlayer);
+        if (phase != MatchPhase.WAITING) {
+            applyMatchEffects(bukkitPlayer);
+        }
         if (phase == MatchPhase.LIVE) {
             Location spawn = respawnLocation(bukkitPlayer);
             if (spawn != null) {
@@ -1323,8 +1334,8 @@ public final class MatchSession {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
-        applyRoundAbsorption(player);
         player.setGameMode(GameMode.SURVIVAL);
+        applyMatchEffects(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null && plugin.weapons() != null) {
             plugin.weaponService().resetCombatState(player);
@@ -1358,7 +1369,7 @@ public final class MatchSession {
         player.setHealth(20.0);
         player.setFoodLevel(20);
         player.setSaturation(20f);
-        applyRoundAbsorption(player);
+        applyMatchEffects(player);
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.weaponService() != null) {
             plugin.weaponService().resetCombatState(player);
@@ -1395,29 +1406,61 @@ public final class MatchSession {
         plugin.weaponService().items().updateLore(stack, spec, spec.magazine(), false);
     }
 
-    private void applyDefaultAbsorption(Player player) {
-        if (isDefuse()) {
-            int armor = armorLevel(player.getUniqueId());
-            player.setAbsorptionAmount(armor == 2 ? 12.0 : armor == 1 ? 8.0 : 0.0);
-        } else {
-            // 死斗/TDM 每次复活自带防弹衣 II（ADR 0006）。
-            player.setAbsorptionAmount(12.0);
+    /**
+     * 对局增益：速度 II + 夜视，并刷新防弹衣吸收。
+     *
+     * <p>防弹衣必须用真正的 `ABSORPTION` 药水效果，不能只 `setAbsorptionAmount`：
+     * 26.2 的 `MAX_ABSORPTION` 会限制吸收上限，且客户端只在有效果时才显示黄心。
+     */
+    private void applyMatchEffects(Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return;
         }
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED,
+                PotionEffect.INFINITE_DURATION, 1, false, false, true));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION,
+                PotionEffect.INFINITE_DURATION, 0, false, false, true));
+        applyAbsorptionEffect(player);
     }
 
-    private void applyRoundAbsorption(Player player) {
-        if (isDefuse()) {
-            int armor = armorLevel(player.getUniqueId());
-            player.setAbsorptionAmount(armor == 2 ? 12.0 : armor == 1 ? 8.0 : 0.0);
-        } else {
-            player.setAbsorptionAmount(12.0);
+    private void applyAbsorptionEffect(Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return;
         }
+        applyAbsorption(player, isDefuse() ? armorLevel(player.getUniqueId()) : 2);
+    }
+
+    private void applyAbsorption(Player player, int level) {
+        player.removePotionEffect(PotionEffectType.ABSORPTION);
+        if (level <= 0) {
+            player.setAbsorptionAmount(0);
+            return;
+        }
+        // 默认 MAX_ABSORPTION 为 0，会夹掉所有吸收；抬高到 32（甲 II 的 12 有足够余量）。
+        AttributeInstance maxAbsorption = player.getAttribute(Attribute.MAX_ABSORPTION);
+        if (maxAbsorption != null && maxAbsorption.getBaseValue() < 32.0) {
+            maxAbsorption.setBaseValue(32.0);
+        }
+        int amplifier = Math.min(2, level);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION,
+                PotionEffect.INFINITE_DURATION, amplifier, false, false, true));
+        player.setAbsorptionAmount(level >= 2 ? 12.0 : 8.0);
+    }
+
+    private void clearAbsorptionEffect(Player player) {
+        player.removePotionEffect(PotionEffectType.ABSORPTION);
+        player.setAbsorptionAmount(0);
     }
 
     private void captureSnapshot(Player player) {
+        AttributeInstance maxAbsorption = player.getAttribute(Attribute.MAX_ABSORPTION);
         snapshots.computeIfAbsent(player.getUniqueId(), id -> new PlayerSnapshot(
                 player.getHealth(), player.getFoodLevel(), player.getSaturation(),
-                player.getAbsorptionAmount(), player.getGameMode()));
+                player.getAbsorptionAmount(), player.getGameMode(),
+                maxAbsorption == null ? 0 : maxAbsorption.getBaseValue(),
+                player.getPotionEffect(PotionEffectType.SPEED),
+                player.getPotionEffect(PotionEffectType.NIGHT_VISION),
+                player.getPotionEffect(PotionEffectType.ABSORPTION)));
     }
 
     private void restoreSnapshot(Player player) {
@@ -1425,7 +1468,23 @@ public final class MatchSession {
         if (snapshot == null || !player.isOnline()) {
             return;
         }
+        player.removePotionEffect(PotionEffectType.SPEED);
+        player.removePotionEffect(PotionEffectType.NIGHT_VISION);
+        player.removePotionEffect(PotionEffectType.ABSORPTION);
+        AttributeInstance maxAbsorption = player.getAttribute(Attribute.MAX_ABSORPTION);
+        if (maxAbsorption != null) {
+            maxAbsorption.setBaseValue(snapshot.maxAbsorption());
+        }
         player.setGameMode(snapshot.gameMode());
+        if (snapshot.speed() != null) {
+            player.addPotionEffect(snapshot.speed());
+        }
+        if (snapshot.nightVision() != null) {
+            player.addPotionEffect(snapshot.nightVision());
+        }
+        if (snapshot.absorptionEffect() != null) {
+            player.addPotionEffect(snapshot.absorptionEffect());
+        }
         player.setAbsorptionAmount(snapshot.absorption());
         player.setFoodLevel(snapshot.food());
         player.setSaturation(snapshot.saturation());

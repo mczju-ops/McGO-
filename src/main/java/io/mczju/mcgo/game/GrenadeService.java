@@ -238,26 +238,27 @@ public final class GrenadeService implements Listener {
     }
 
     private void explode(LiveGrenade state, Location location) {
-        Location center = location.clone().add(0, 1.0, 0);
-        playToSession(state.session, center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
-        Player attacker = Bukkit.getPlayer(state.owner);
+        // 距离必须从爆点地面算；之前用 +1 后的中心算，贴脸会被多算 1 格，伤害档位整体偏移。
+        Location origin = location.clone();
+        Location losPoint = origin.clone().add(0, 1.0, 0);
+        playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
         for (Player victim : sessionPlayers(state.session)) {
             if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                    || victim.getWorld() != center.getWorld()) {
+                    || victim.getWorld() != origin.getWorld()) {
                 continue;
             }
-            double distance = victim.getLocation().distance(center);
-            if (distance > GrenadeMath.HE_RADIUS || !hasLineOfSight(center, victim)) {
+            double distance = victim.getLocation().distance(origin);
+            if (distance > GrenadeMath.HE_RADIUS || !hasLineOfSight(losPoint, victim)) {
                 continue;
             }
             double damage = GrenadeMath.heDamage(distance);
             victim.setNoDamageTicks(0);
-            if (attacker != null) {
-                victim.damage(damage, attacker);
+            if (plugin.weaponService() != null) {
+                plugin.weaponService().applyDamage(victim, damage, state.owner);
             } else {
                 victim.damage(damage);
             }
-            Vector push = victim.getLocation().toVector().subtract(center.toVector());
+            Vector push = victim.getLocation().toVector().subtract(losPoint.toVector());
             if (push.lengthSquared() > 0.01) {
                 victim.setVelocity(victim.getVelocity().add(push.normalize().multiply(0.3)));
             }
@@ -265,29 +266,31 @@ public final class GrenadeService implements Listener {
     }
 
     private void flash(LiveGrenade state, Location location) {
-        Location center = location.clone().add(0, 1.0, 0);
-        playToSession(state.session, center, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
+        Location origin = location.clone();
+        Location losPoint = origin.clone().add(0, 1.0, 0);
+        playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
         for (Player victim : sessionPlayers(state.session)) {
             if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                    || victim.getWorld() != center.getWorld()) {
+                    || victim.getWorld() != origin.getWorld()) {
                 continue;
             }
-            double distance = victim.getLocation().distance(center);
-            if (distance > GrenadeMath.FLASH_RADIUS || !hasLineOfSight(center, victim)) {
+            double distance = victim.getLocation().distance(origin);
+            if (distance > GrenadeMath.FLASH_RADIUS || !hasLineOfSight(losPoint, victim)) {
                 continue;
             }
             double angle = 180.0;
             if (distance > 0.1) {
-                Vector toBlast = center.toVector().subtract(victim.getEyeLocation().toVector());
+                Vector toBlast = losPoint.toVector().subtract(victim.getEyeLocation().toVector());
                 angle = Math.toDegrees(victim.getEyeLocation().getDirection().angle(toBlast));
             }
             int duration = GrenadeMath.flashDuration(distance, angle);
             if (duration <= 0) {
                 continue;
             }
-            PotionEffect current = victim.getPotionEffect(PotionEffectType.DARKNESS);
+            // 用户裁定：用失明（BLINDNESS）而不是黑暗（DARKNESS）。
+            PotionEffect current = victim.getPotionEffect(PotionEffectType.BLINDNESS);
             if (current == null || current.getDuration() < duration) {
-                victim.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, duration, 0, false, false));
+                victim.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, duration, 0, false, false));
             }
             victim.playSound(victim.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.6f);
         }
@@ -304,19 +307,20 @@ public final class GrenadeService implements Listener {
                 if (ticks <= 0 || !plugin.isEnabled()) {
                     return;
                 }
-                ticks -= 10;
+                ticks -= 5;
                 for (Player viewer : sessionPlayers(state.session)) {
                     if (viewer.getWorld() != cloud.getWorld()
                             || viewer.getLocation().distanceSquared(cloud) > 32 * 32) {
                         continue;
                     }
+                    // 半径按 06 的 6 格铺满；每 5t 补一次，避免“稀薄一缕”。
                     viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, cloud,
-                            18, 4.5, 1.5, 4.5, 0.01);
+                            30, 5.5, 2.0, 5.5, 0.02);
                     viewer.spawnParticle(Particle.LARGE_SMOKE, cloud,
-                            10, 4.0, 1.2, 4.0, 0.01);
+                            18, 5.0, 1.8, 5.0, 0.02);
                 }
             }
-        }, 0L, 10L);
+        }, 0L, 5L);
         tasks.put(task, state.session);
         BukkitTask stop = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             task.cancel();
@@ -326,10 +330,10 @@ public final class GrenadeService implements Listener {
     }
 
     private void gas(LiveGrenade state, Location location) {
-        Location cloud = location.clone().add(0, 1.0, 0);
+        Location origin = location.clone();
+        Location cloud = origin.clone().add(0, 1.0, 0);
         playToSession(state.session, cloud, Sound.BLOCK_CANDLE_EXTINGUISH, 1.0f, 0.8f, 32);
-        Player attacker = Bukkit.getPlayer(state.owner);
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+        BukkitTask damageTask = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
             int ticks = 160;
 
             @Override
@@ -340,26 +344,49 @@ public final class GrenadeService implements Listener {
                 ticks -= 20;
                 for (Player viewer : sessionPlayers(state.session)) {
                     if (viewer.isDead() || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                            || viewer.getWorld() != cloud.getWorld()
-                            || viewer.getLocation().distanceSquared(cloud) > 4.0 * 4.0) {
+                            || viewer.getWorld() != origin.getWorld()
+                            || viewer.getLocation().distanceSquared(origin) > 4.0 * 4.0) {
                         continue;
                     }
                     viewer.setNoDamageTicks(0);
-                    if (attacker != null) {
-                        viewer.damage(6.0, attacker);
+                    if (plugin.weaponService() != null) {
+                        plugin.weaponService().applyDamage(viewer, 6.0, state.owner);
                     } else {
                         viewer.damage(6.0);
                     }
                     viewer.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 0, false, false));
-                    // 不用 ITEM_SLIME：26.2 的部分 ITEM_* 粒子需要 ItemStack data，缺参会运行时报错。
-                    viewer.spawnParticle(Particle.SNEEZE, cloud, 6, 2.0, 1.0, 2.0, 0.01);
                 }
             }
         }, 0L, 20L);
-        tasks.put(task, state.session);
+        tasks.put(damageTask, state.session);
+        // 毒气云：单独每 5t 补密集绿色粒子，持续 8s。
+        BukkitTask cloudTask = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            int ticks = 160;
+
+            @Override
+            public void run() {
+                if (ticks <= 0 || !plugin.isEnabled()) {
+                    return;
+                }
+                ticks -= 5;
+                for (Player viewer : sessionPlayers(state.session)) {
+                    if (viewer.getWorld() != cloud.getWorld()
+                            || viewer.getLocation().distanceSquared(cloud) > 32 * 32) {
+                        continue;
+                    }
+                    viewer.spawnParticle(Particle.DUST, cloud, 20, 3.5, 1.2, 3.5, 0,
+                            new Particle.DustOptions(org.bukkit.Color.fromRGB(70, 210, 90), 1.2f));
+                    viewer.spawnParticle(Particle.SNEEZE, cloud, 6, 3.0, 1.0, 3.0, 0.01);
+                    viewer.spawnParticle(Particle.SPORE_BLOSSOM_AIR, cloud, 4, 3.0, 1.0, 3.0, 0.01);
+                }
+            }
+        }, 0L, 5L);
+        tasks.put(cloudTask, state.session);
         BukkitTask stop = Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            task.cancel();
-            tasks.remove(task);
+            damageTask.cancel();
+            cloudTask.cancel();
+            tasks.remove(damageTask);
+            tasks.remove(cloudTask);
         }, 160L);
         tasks.put(stop, state.session);
     }
