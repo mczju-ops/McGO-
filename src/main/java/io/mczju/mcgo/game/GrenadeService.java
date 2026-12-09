@@ -52,7 +52,7 @@ public final class GrenadeService implements Listener {
 
     private final McGOPlugin plugin;
     private final NamespacedKey key;
-    private final Set<UUID> live = new HashSet<>();
+    private final java.util.Map<UUID, Type> live = new java.util.HashMap<>();
     private final Set<BukkitTask> tasks = new HashSet<>();
 
     public GrenadeService(McGOPlugin plugin) {
@@ -111,15 +111,15 @@ public final class GrenadeService implements Listener {
         var velocity = eye.getDirection().normalize().multiply(0.6);
         Snowball snowball = player.launchProjectile(Snowball.class, velocity);
         snowball.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
-        live.add(snowball.getUniqueId());
+        live.put(snowball.getUniqueId(), type);
     }
 
     @EventHandler
     public void onHit(ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof Snowball snowball) || !live.remove(snowball.getUniqueId())) {
+        if (!(event.getEntity() instanceof Snowball snowball)) {
             return;
         }
-        Type type = type(snowball.getItem());
+        Type type = live.remove(snowball.getUniqueId());
         if (type == null) {
             snowball.remove();
             return;
@@ -151,7 +151,7 @@ public final class GrenadeService implements Listener {
             entity.setShooter(snowball.getShooter());
             entity.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
         });
-        live.add(bounced.getUniqueId());
+        live.put(bounced.getUniqueId(), type);
         snowball.remove();
     }
 
