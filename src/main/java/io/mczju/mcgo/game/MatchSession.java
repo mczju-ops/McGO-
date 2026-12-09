@@ -1183,7 +1183,7 @@ public final class MatchSession {
             if (isFfa()) {
                 ffaAnchor.putIfAbsent(player.getUniqueId(), (long) Bukkit.getCurrentTick());
             }
-            awaitingLoadout.add(player.getUniqueId());
+            markAwaitingLoadout(player.getUniqueId());
             dead.remove(player.getUniqueId());
             Location wait = respawnLocation(bukkitPlayer);
             if (wait != null) {
@@ -1669,7 +1669,7 @@ public final class MatchSession {
             }
         }
         if (isFfa() || isTdm()) {
-            awaitingLoadout.add(player.getUniqueId());
+            markAwaitingLoadout(player.getUniqueId());
             openLoadout(player);
         }
         player.sendActionBar(tr("match.actionbar.respawned"));
