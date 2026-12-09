@@ -1,9 +1,13 @@
 package io.mczju.mcgo.ui;
 
+import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.MatchSession;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 
 /** 只处理 McGoMenuHolder 的点击；别的插件菜单一律放行。 */
@@ -43,5 +47,36 @@ public final class GuiListener implements Listener {
         if (event.getInventory().getHolder() instanceof McGoMenuHolder) {
             event.setCancelled(true);
         }
+    }
+
+    /**
+     * 选枪界面 ESC 关闭：下一 tick 如果玩家没有再打开选枪界面，就用上次武器/默认手枪出战，
+     * 避免 sidebar 一直停在“选择武器中”。重新打开（选另一把）时顶层仍是 LOADOUT，跳过。
+     */
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof McGoMenuHolder holder)
+                || holder.type() != McGoMenuHolder.Type.LOADOUT) {
+            return;
+        }
+        if (!(event.getPlayer() instanceof Player player)
+                || holder.game() == null || holder.game().session() == null) {
+            return;
+        }
+        MatchSession session = holder.game().session();
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || !session.isAwaitingLoadout(player.getUniqueId())) {
+                return;
+            }
+            if (player.getOpenInventory().getTopInventory().getHolder() instanceof McGoMenuHolder h
+                    && h.type() == McGoMenuHolder.Type.LOADOUT) {
+                return;
+            }
+            session.spawnWithLoadout(player, session.lastLoadoutOrDefault(player.getUniqueId()));
+        });
     }
 }

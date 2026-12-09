@@ -69,6 +69,8 @@ public final class MatchSession {
     private final Set<UUID> dead = new HashSet<>();
     /** FFA/TDM 已在等待区、正在选枪的玩家；此状态不能开火/被命中。 */
     private final Set<UUID> awaitingLoadout = new HashSet<>();
+    /** 上次确认的武器；关闭选枪界面时用它兜底，没有则用默认手枪。 */
+    private final Map<UUID, String> lastLoadout = new HashMap<>();
     /** 爆破中途加入的观战者；下一回合准备时转正（02 §6）。 */
     private final Set<UUID> spectators = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
@@ -907,6 +909,7 @@ public final class MatchSession {
             roundTask = null;
         }
         awaitingLoadout.clear();
+        lastLoadout.clear();
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null) {
@@ -1109,6 +1112,7 @@ public final class MatchSession {
         ready.remove(uuid);
         dead.remove(uuid);
         awaitingLoadout.remove(uuid);
+        lastLoadout.remove(uuid);
         spectators.remove(uuid);
         armorLevel.remove(uuid);
         kits.remove(uuid);
@@ -1516,6 +1520,7 @@ public final class MatchSession {
             return;
         }
         awaitingLoadout.remove(player.getUniqueId());
+        lastLoadout.put(player.getUniqueId(), weaponId);
         dead.remove(player.getUniqueId());
         player.setGameMode(GameMode.SURVIVAL);
         player.setHealth(20.0);
@@ -1539,6 +1544,17 @@ public final class MatchSession {
         player.closeInventory();
         player.sendActionBar(Component.text("已选择 " + spec.name(), NamedTextColor.GREEN));
         updateSidebar();
+    }
+
+    /** 关闭选枪界面的兜底：上次武器，首次为 Block-19。 */
+    public String lastLoadoutOrDefault(UUID uuid) {
+        String id = lastLoadout.get(uuid);
+        if (id != null) {
+            return id;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        return plugin != null && plugin.weapons() != null
+                ? plugin.weapons().defaultPistol() : "block19";
     }
 
     /**
