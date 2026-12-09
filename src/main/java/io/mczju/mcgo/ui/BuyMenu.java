@@ -40,7 +40,7 @@ public final class BuyMenu {
         String selected = category == null ? "PISTOL" : category;
         McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.BUY, game, session.room());
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                Component.text("购买 · 金币 " + session.moneyOf(player.getUniqueId()),
+                Component.text("购买 · 金币 " + moneyDisplay(session, player),
                         NamedTextColor.GOLD, TextDecoration.BOLD));
         holder.setInventory(inventory);
         holder.category(selected);
@@ -55,8 +55,8 @@ public final class BuyMenu {
                     "点击切换分类"));
         }
         inventory.setItem(8, GuiItems.button(Material.GOLD_INGOT,
-                "金币 " + session.moneyOf(player.getUniqueId()), NamedTextColor.GOLD,
-                "击杀/胜负/下包拆包获得"));
+                "金币 " + moneyDisplay(session, player), NamedTextColor.GOLD,
+                session.infiniteMoney() ? "死斗模式：金币无限" : "击杀/胜负/下包拆包获得"));
 
         WeaponCatalog catalog = plugin.weapons();
         ItemFactory items = plugin.weaponService().items();
@@ -110,7 +110,9 @@ public final class BuyMenu {
                 currentLine(player, items, 0, "主武器"),
                 currentLine(player, items, 1, "手枪"),
                 "拆弹器  " + (session.hasKit(player.getUniqueId()) ? "有" : "无")));
-        inventory.setItem(53, GuiItems.button(Material.BARRIER, "关闭", NamedTextColor.RED, "关闭购买界面"));
+        inventory.setItem(53, GuiItems.button(Material.BARRIER,
+                session.infiniteMoney() ? "确认出战" : "关闭", NamedTextColor.RED,
+                session.infiniteMoney() ? "带着当前装备传送到随机出生点" : "关闭购买界面"));
         player.openInventory(inventory);
     }
 
@@ -137,7 +139,11 @@ public final class BuyMenu {
             return;
         }
         if (slot == 53) {
-            player.closeInventory();
+            if (session.infiniteMoney()) {
+                session.spawnWithCurrentLoadout(player);
+            } else {
+                player.closeInventory();
+            }
             return;
         }
         String id = holder.offers().get(slot);
@@ -203,6 +209,10 @@ public final class BuyMenu {
 
     private static void handleKit(Player player, McGOGame game, MatchSession session,
                                   McGOPlugin plugin, boolean rightClick) {
+        if (!session.isDefuse()) {
+            player.sendMessage(Component.text("死斗模式没有拆弹器。", NamedTextColor.RED));
+            return;
+        }
         ItemFactory items = plugin.weaponService().items();
         if (session.teamOf(player.getUniqueId()) == session.attackTeam()) {
             player.sendMessage(Component.text("拆弹器仅防守方可购买。", NamedTextColor.RED));
@@ -242,9 +252,16 @@ public final class BuyMenu {
     }
 
     private static String priceLine(MatchSession session, Player player, int price) {
+        if (session.infiniteMoney()) {
+            return "价格  免费";
+        }
         int money = session.moneyOf(player.getUniqueId());
         return price <= money ? "价格  " + price + " 金币"
                 : "价格  " + price + " 金币（还差 " + (price - money) + "）";
+    }
+
+    private static String moneyDisplay(MatchSession session, Player player) {
+        return session.infiniteMoney() ? "∞" : String.valueOf(session.moneyOf(player.getUniqueId()));
     }
 
     private static void handleGrenade(Player player, McGOGame game, MatchSession session,

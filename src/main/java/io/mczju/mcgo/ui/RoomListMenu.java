@@ -34,14 +34,11 @@ public final class RoomListMenu {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
         // 0/8 列：只放返回/离开
+        // 只有一组出口：0 离开房间，8 返回主菜单。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到 MGC 主菜单"));
-        inventory.setItem(45, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到 MGC 主菜单"));
-        inventory.setItem(53, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(9, null);
         inventory.setItem(17, null);
-        inventory.setItem(18, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
-        inventory.setItem(26, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到 MGC 主菜单"));
         inventory.setItem(27, null);
         inventory.setItem(35, null);
         inventory.setItem(36, null);
@@ -98,12 +95,12 @@ public final class RoomListMenu {
     }
 
     public static void handleClick(Player player, McGoMenuHolder holder, int slot) {
-        if (slot == 0 || slot == 53) {
+        if (slot == 0) {
             player.closeInventory();
             player.performCommand("mgc leave");
             return;
         }
-        if (slot == 8 || slot == 45) {
+        if (slot == 8) {
             player.closeInventory();
             player.performCommand("mgc");
             return;

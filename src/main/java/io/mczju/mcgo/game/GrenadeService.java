@@ -344,14 +344,18 @@ public final class GrenadeService implements Listener {
                             || viewer.getLocation().distanceSquared(cloud) > 32 * 32) {
                         continue;
                     }
-                    // 半径按 06 的 6 格铺满；每 5t 补一次，避免“稀薄一缕”。
+                    // 06 的 6 格烟团：CAMPFIRE_COSY_SMOKE 是单体体积最大、遮挡最强的原版烟粒子，
+                    // 用两层错位铺满，避免只有一条竖烟。
                     viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, cloud,
-                            30, 5.5, 2.0, 5.5, 0.02);
+                            80, 6.0, 2.4, 6.0, 0.02);
+                    viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE,
+                            cloud.clone().add(0, 1.4, 0),
+                            55, 5.2, 2.0, 5.2, 0.02);
                     viewer.spawnParticle(Particle.LARGE_SMOKE, cloud,
-                            18, 5.0, 1.8, 5.0, 0.02);
+                            30, 5.5, 2.0, 5.5, 0.02);
                 }
             }
-        }, 0L, 5L);
+        }, 0L, 4L);
         tasks.put(task, state.session);
         BukkitTask stop = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             task.cancel();

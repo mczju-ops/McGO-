@@ -42,8 +42,6 @@ public final class RoomSettingsMenu {
 
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到队伍面板"));
-        inventory.setItem(18, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
-        inventory.setItem(26, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到队伍面板"));
 
         inventory.setItem(10, GuiItems.button(Material.IRON_SWORD, "模式", NamedTextColor.WHITE,
                 "当前  " + modeName(room.mode), "点击切换 FFA / TDM / 爆破"));
@@ -77,12 +75,12 @@ public final class RoomSettingsMenu {
             player.closeInventory();
             return;
         }
-        if (slot == 0 || slot == 18) {
+        if (slot == 0) {
             player.closeInventory();
             player.performCommand("mgc leave");
             return;
         }
-        if (slot == 8 || slot == 26) {
+        if (slot == 8) {
             player.closeInventory();
             TeamMenu.open(player, game);
             return;

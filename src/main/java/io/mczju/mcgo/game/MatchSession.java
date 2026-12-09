@@ -20,7 +20,6 @@ import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
-import org.bukkit.util.Vector;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -162,7 +161,15 @@ public final class MatchSession {
     }
 
     public boolean canBuy() {
+        if (isFfa() || isTdm()) {
+            return phase == MatchPhase.LIVE;
+        }
         return phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP;
+    }
+
+    /** FFA/TDM 的购买界面金币无限。 */
+    public boolean infiniteMoney() {
+        return isFfa() || isTdm();
     }
 
     public TeamColor attackTeam() {
@@ -382,10 +389,13 @@ public final class MatchSession {
     }
 
     public int moneyOf(UUID uuid) {
-        return money.getOrDefault(uuid, 0);
+        return infiniteMoney() ? 999_999 : money.getOrDefault(uuid, 0);
     }
 
     public boolean spend(UUID uuid, int amount) {
+        if (infiniteMoney()) {
+            return amount >= 0;
+        }
         if (amount < 0) {
             return false;
         }
@@ -1750,7 +1760,37 @@ public final class MatchSession {
         if (!player.isOnline() || phase != MatchPhase.LIVE) {
             return;
         }
-        io.mczju.mcgo.ui.LoadoutMenu.open(player, this);
+        if (!awaitingLoadout.contains(player.getUniqueId())) {
+            player.sendMessage(tr("loadout.only-waiting"));
+            return;
+        }
+        // FFA/TDM 统一使用爆破式购买界面，金币由 session 显示为无限。
+        io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+    }
+
+    /** 从购买界面直接出战：保留已买武器，不再重置背包。 */
+    public void spawnWithCurrentLoadout(Player player) {
+        if ((!isFfa() && !isTdm()) || !awaitingLoadout.contains(player.getUniqueId())) {
+            return;
+        }
+        awaitingLoadout.remove(player.getUniqueId());
+        loadoutDeadline.remove(player.getUniqueId());
+        dead.remove(player.getUniqueId());
+        player.setGameMode(GameMode.ADVENTURE);
+        player.setHealth(20.0);
+        player.setFoodLevel(20);
+        player.setSaturation(5f);
+        player.setExhaustion(0f);
+        resetBreath(player.getUniqueId());
+        applyMatchEffects(player);
+        Location spawn = combatSpawn(player);
+        if (spawn != null) {
+            player.teleport(spawn);
+        }
+        markSpawnProtected(player.getUniqueId(), 30);
+        player.closeInventory();
+        player.sendActionBar(tr("match.actionbar.respawned"));
+        updateSidebar();
     }
 
     /** 选枪确认：替换主武器并传送到随机战斗出生点。 */
@@ -1988,7 +2028,7 @@ public final class MatchSession {
                 if (autoPlugin != null) {
                     Bukkit.getScheduler().runTask(autoPlugin, () -> {
                         if (player.player().isOnline() && awaitingLoadout.contains(uuid)) {
-                            spawnWithLoadout(player.player(), lastLoadoutOrDefault(uuid));
+                            spawnWithCurrentLoadout(player.player());
                         }
                     });
                 }
@@ -2013,20 +2053,7 @@ public final class MatchSession {
     /** 低血量：屏幕边缘红粒子 + 心跳；只用本人客户端粒子。 */
     private void lowHealthFeedback(Player player) {
         player.sendActionBar(tr("match.actionbar.low-health"));
-        Location eye = player.getEyeLocation();
-        Vector forward = eye.getDirection();
-        Vector right = forward.clone().crossProduct(new Vector(0, 1, 0));
-        if (right.lengthSquared() < 0.001) {
-            right = new Vector(1, 0, 0);
-        }
-        right.normalize();
-        for (int i = -2; i <= 2; i++) {
-            Location point = eye.clone()
-                    .add(right.clone().multiply(i * 0.42))
-                    .add(forward.clone().multiply(1.1));
-            player.spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
-                    new Particle.DustOptions(org.bukkit.Color.fromRGB(255, 35, 35), 1.1f));
-        }
+        // 用户 2026-12-09：低血量只保留心跳，不再有屏幕边缘粒子。
         player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.35f, 1.15f);
     }
 

@@ -56,7 +56,8 @@ public final class GuiListener implements Listener {
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
         if (!(event.getInventory().getHolder() instanceof McGoMenuHolder holder)
-                || holder.type() != McGoMenuHolder.Type.LOADOUT) {
+                || (holder.type() != McGoMenuHolder.Type.LOADOUT
+                && holder.type() != McGoMenuHolder.Type.BUY)) {
             return;
         }
         if (!(event.getPlayer() instanceof Player player)
@@ -73,10 +74,14 @@ public final class GuiListener implements Listener {
                 return;
             }
             if (player.getOpenInventory().getTopInventory().getHolder() instanceof McGoMenuHolder h
-                    && h.type() == McGoMenuHolder.Type.LOADOUT) {
+                    && (h.type() == McGoMenuHolder.Type.LOADOUT || h.type() == McGoMenuHolder.Type.BUY)) {
                 return;
             }
-            session.spawnWithLoadout(player, session.lastLoadoutOrDefault(player.getUniqueId()));
+            if (session.isFfa() || session.isTdm()) {
+                session.spawnWithCurrentLoadout(player);
+            } else {
+                session.spawnWithLoadout(player, session.lastLoadoutOrDefault(player.getUniqueId()));
+            }
         });
     }
 }

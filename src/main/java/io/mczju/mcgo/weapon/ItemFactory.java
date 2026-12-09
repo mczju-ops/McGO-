@@ -5,6 +5,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
@@ -76,6 +77,7 @@ public final class ItemFactory {
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, spec.id());
         meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, Math.max(0, ammo));
+        meta.addEnchant(Enchantment.UNBREAKING, 10, true);
         meta.setCustomModelData(1000 + Math.abs(spec.id().hashCode() % 100));
         stack.setItemMeta(meta);
         applyScopeTexture(stack, spec, scoped);
@@ -100,6 +102,7 @@ public final class ItemFactory {
             return new ItemStack(Material.IRON_SWORD);
         }
         meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.UNBREAKING, 10, true);
         meta.displayName(Component.text(name, NamedTextColor.WHITE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);

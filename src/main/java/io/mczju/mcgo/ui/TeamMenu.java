@@ -16,14 +16,24 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
-/** 队伍面板：27 格，0/8 列只放返回/离开；含转让房主。 */
+/**
+ * 队伍面板：54 格（6 行），容纳每队 10 人。
+ * 0/8 列与居中 4 列在队伍区铺占位玻璃；整界面只有 0（离开）和 8（返回）一组出口。
+ */
 public final class TeamMenu {
 
+    /** 6 行中避开 0/4/8 列后的可用格：每行 6 个，共 30 个。 */
     private static final int[] HEAD_SLOTS = {
-            10, 11, 12, 13, 14, 15, 16,
-            19, 20, 21, 22, 23, 24, 25
+            10, 11, 12, 14, 15, 16,
+            19, 20, 21, 23, 24, 25,
+            28, 29, 30, 32, 33, 34,
+            37, 38, 39, 41, 42, 43,
+            46, 47, 48, 50, 51, 52
     };
 
     private TeamMenu() {
@@ -36,17 +46,14 @@ public final class TeamMenu {
             return;
         }
         McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.TEAM, game, session.room());
-        Inventory inventory = Bukkit.createInventory(holder, 27,
+        Inventory inventory = Bukkit.createInventory(holder, 54,
                 Component.text("McGO · 队伍", NamedTextColor.GOLD, TextDecoration.BOLD));
         holder.setInventory(inventory);
-
-        for (int slot = 0; slot < 27; slot++) {
+        for (int slot = 0; slot < 54; slot++) {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
-        for (int slot : new int[]{9, 17, 18, 26}) {
-            inventory.setItem(slot, null);
-        }
 
+        // 第 0 行：唯一一组出口 + 操作按钮。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(1, GuiItems.button(Material.RED_DYE, "换边", NamedTextColor.WHITE, "红队 ↔ 蓝队"));
         inventory.setItem(2, GuiItems.button(
@@ -66,34 +73,53 @@ public final class TeamMenu {
         inventory.setItem(7, GuiItems.button(Material.COMPARATOR, "房间设置", NamedTextColor.WHITE, "模式/胜场/回合时间"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到房间列表"));
 
-        List<PlayerExt> players = game.getPlayers();
-        int index = 0;
-        for (PlayerExt ext : players) {
-            if (index >= HEAD_SLOTS.length) {
-                break;
-            }
-            int slot = HEAD_SLOTS[index];
+        List<PlayerExt> red = new ArrayList<>();
+        List<PlayerExt> blue = new ArrayList<>();
+        List<PlayerExt> other = new ArrayList<>();
+        for (PlayerExt ext : game.getPlayers()) {
             TeamColor team = session.teamOf(ext.getUniqueId());
-            String teamName = team == null ? "未分队" : team.displayName();
-            NamedTextColor color = team == null ? NamedTextColor.GRAY : team.color();
-            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
-            SkullMeta meta = (SkullMeta) head.getItemMeta();
-            meta.setOwningPlayer(Bukkit.getOfflinePlayer(ext.getUniqueId()));
-            meta.displayName(Component.text(ext.getName(), color, TextDecoration.BOLD)
-                    .decoration(TextDecoration.ITALIC, false));
-            meta.lore(List.of(
-                    Component.text("队伍  " + teamName, NamedTextColor.GRAY),
-                    Component.text("房主  " + (session.isOwner(ext.getUniqueId()) ? "是" : "否"), NamedTextColor.GRAY),
-                    Component.text(session.transferSelecting() ? "点击转让房主" : "", NamedTextColor.DARK_GRAY)
-            ));
-            head.setItemMeta(meta);
-            inventory.setItem(slot, head);
-            index++;
+            if (team == TeamColor.RED) {
+                red.add(ext);
+            } else if (team == TeamColor.BLUE) {
+                blue.add(ext);
+            } else {
+                other.add(ext);
+            }
         }
+        Comparator<PlayerExt> byName = Comparator.comparing(PlayerExt::getName, String.CASE_INSENSITIVE_ORDER);
+        red.sort(byName);
+        blue.sort(byName);
+        other.sort(byName);
+        List<PlayerExt> ordered = new ArrayList<>();
+        // 每队最多显示 10 人；未分队不占队伍席位。
+        ordered.addAll(red.subList(0, Math.min(10, red.size())));
+        ordered.addAll(blue.subList(0, Math.min(10, blue.size())));
 
-        inventory.setItem(18, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
-        inventory.setItem(26, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到房间列表"));
+        for (int i = 0; i < ordered.size() && i < 20; i++) {
+            PlayerExt ext = ordered.get(i);
+            int slot = HEAD_SLOTS[i];
+            holder.roomSlots().put(slot, ext.getUniqueId().toString());
+            inventory.setItem(slot, head(session, ext));
+        }
         player.openInventory(inventory);
+    }
+
+    private static ItemStack head(MatchSession session, PlayerExt ext) {
+        TeamColor team = session.teamOf(ext.getUniqueId());
+        String teamName = team == null ? "未分队" : team.displayName();
+        NamedTextColor color = team == null ? NamedTextColor.GRAY : team.color();
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        SkullMeta meta = (SkullMeta) head.getItemMeta();
+        meta.setOwningPlayer(Bukkit.getOfflinePlayer(ext.getUniqueId()));
+        meta.displayName(Component.text(ext.getName(), color, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text("队伍  " + teamName, NamedTextColor.GRAY),
+                Component.text("房主  " + (session.isOwner(ext.getUniqueId()) ? "是" : "否"), NamedTextColor.GRAY),
+                Component.text(session.transferSelecting() ? "点击转让房主" : "", NamedTextColor.DARK_GRAY)
+        ));
+        head.setItemMeta(meta);
+        return head;
     }
 
     public static void handleClick(Player player, McGoMenuHolder holder, int slot) {
@@ -103,15 +129,17 @@ public final class TeamMenu {
             player.closeInventory();
             return;
         }
+        if (slot == 0) {
+            player.closeInventory();
+            player.performCommand("mgc leave");
+            return;
+        }
+        if (slot == 8) {
+            player.closeInventory();
+            RoomListMenu.open(player);
+            return;
+        }
         switch (slot) {
-            case 0, 18 -> {
-                player.closeInventory();
-                player.performCommand("mgc leave");
-            }
-            case 8, 26 -> {
-                player.closeInventory();
-                RoomListMenu.open(player);
-            }
             case 1 -> {
                 session.switchTeam(player.getUniqueId());
                 open(player, game);
@@ -159,24 +187,15 @@ public final class TeamMenu {
                 }
             }
             default -> {
-                int index = headIndex(slot);
-                if (index >= 0 && session.transferSelecting()) {
-                    List<PlayerExt> players = game.getPlayers();
-                    if (index < players.size()) {
-                        session.transferOwner(players.get(index).getUniqueId());
+                String raw = holder.roomSlots().get(slot);
+                if (raw != null && session.transferSelecting()) {
+                    try {
+                        session.transferOwner(UUID.fromString(raw));
+                    } catch (IllegalArgumentException ignored) {
                     }
                     open(player, game);
                 }
             }
         }
-    }
-
-    private static int headIndex(int slot) {
-        for (int i = 0; i < HEAD_SLOTS.length; i++) {
-            if (HEAD_SLOTS[i] == slot) {
-                return i;
-            }
-        }
-        return -1;
     }
 }
