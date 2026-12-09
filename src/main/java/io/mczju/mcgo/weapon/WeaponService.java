@@ -547,7 +547,8 @@ public final class WeaponService implements Listener {
         if (session == null || sessionOf(target) != session) {
             return false;
         }
-        if (session.isDead(target.getUniqueId()) || target.getGameMode() == GameMode.SPECTATOR) {
+        if (!session.isCombatReady(target.getUniqueId())
+                || target.getGameMode() == GameMode.SPECTATOR) {
             return false;
         }
         if (session.isDefuse()) {
@@ -563,8 +564,7 @@ public final class WeaponService implements Listener {
             return false;
         }
         MatchSession session = sessionOf(player);
-        return session != null && session.phase() == MatchPhase.LIVE
-                && !session.isDead(player.getUniqueId());
+        return session != null && session.isCombatReady(player.getUniqueId());
     }
 
     private boolean isHeadshot(LivingEntity entity, Vector hit) {

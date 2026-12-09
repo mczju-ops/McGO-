@@ -5,6 +5,7 @@ import com.github.mczjuops.mczjugamecore.game.GameMeta;
 import com.github.mczjuops.mczjugamecore.game.MidGameJoinable;
 import com.github.mczjuops.mczjugamecore.game.strategy.wait.GameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
+import com.github.mczjuops.mczjugamecore.player.strategy.AbstractPlayerDeathStrategy;
 import com.github.mczjuops.mczjugamecore.player.strategy.AbstractPlayerQuitStrategy;
 import io.mczju.mcgo.McGOPlugin;
 import org.bukkit.Material;
@@ -49,6 +50,12 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
     @Override
     public AbstractPlayerQuitStrategy getPlayerQuitStrategy() {
         return new McgoQuitStrategy(this);
+    }
+
+    @Override
+    public AbstractPlayerDeathStrategy getPlayerDeathStrategy() {
+        // 默认策略会取消死亡，射击玩法必须换成放行策略。
+        return new McgoDeathStrategy(this);
     }
 
     /** M1 的会话层；onGameInit 之后才非空。 */

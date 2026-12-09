@@ -30,6 +30,11 @@ public final class GuiListener implements Listener {
             case SHOP -> ShopMenu.handleClick(player, holder, slot, event.isRightClick());
             case SHOP_CONFIRM -> ShopMenu.handleConfirm(player, holder, slot);
             case PLAYER_SETTINGS -> SettingsMenu.handleClick(player, slot);
+            case LOADOUT -> {
+                if (holder.game() != null && holder.game().session() != null) {
+                    LoadoutMenu.handleClick(player, holder, slot, holder.game().session());
+                }
+            }
         }
     }
 

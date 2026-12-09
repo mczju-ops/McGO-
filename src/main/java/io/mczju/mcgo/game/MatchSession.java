@@ -67,6 +67,8 @@ public final class MatchSession {
     private final Set<UUID> kits = new HashSet<>();
     private final Map<UUID, Integer> armorLevel = new HashMap<>();
     private final Set<UUID> dead = new HashSet<>();
+    /** FFA/TDM 已在等待区、正在选枪的玩家；此状态不能开火/被命中。 */
+    private final Set<UUID> awaitingLoadout = new HashSet<>();
     /** 爆破中途加入的观战者；下一回合准备时转正（02 §6）。 */
     private final Set<UUID> spectators = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
@@ -180,6 +182,15 @@ public final class MatchSession {
 
     public boolean isDead(UUID uuid) {
         return dead.contains(uuid);
+    }
+
+    public boolean isAwaitingLoadout(UUID uuid) {
+        return awaitingLoadout.contains(uuid);
+    }
+
+    /** 只有活着、已选枪、且在战斗阶段的玩家才能开火/被命中。 */
+    public boolean isCombatReady(UUID uuid) {
+        return phase == MatchPhase.LIVE && !dead.contains(uuid) && !awaitingLoadout.contains(uuid);
     }
 
     public void clearDead(UUID uuid) {
@@ -391,15 +402,19 @@ public final class MatchSession {
         if (!isFfa()) {
             assignBalanced();
         }
-        McGOPlugin livePlugin = McGOPlugin.getInstance();
         for (PlayerExt player : players()) {
-            TeamColor team = teams.get(player.getUniqueId());
-            Location spawn = livePlugin != null && livePlugin.roomBindings() != null
-                    ? livePlugin.roomBindings().randomSpawn(room.getRoomName(),
-                    isFfa() ? "ffa" : (team == TeamColor.RED ? "red" : "blue"), random)
-                    : null;
-            if (spawn != null) {
-                player.player().teleport(spawn);
+            if (isFfa()) {
+                // FFA 先到等待区选枪，不再直接丢进随机出生点。
+                awaitingLoadout.add(player.getUniqueId());
+                Location wait = respawnLocation(player.player());
+                if (wait != null) {
+                    player.player().teleport(wait);
+                }
+            } else {
+                Location spawn = combatSpawn(player.player());
+                if (spawn != null) {
+                    player.player().teleport(spawn);
+                }
             }
             applyMatchEffects(player.player());
         }
@@ -410,6 +425,11 @@ public final class MatchSession {
                     Component.text(isFfa() ? "自由击杀" : "祝好运", NamedTextColor.GRAY),
                     Title.Times.times(Duration.ofMillis(150), Duration.ofSeconds(1), Duration.ofMillis(300))
             ));
+        }
+        if (isFfa()) {
+            for (PlayerExt player : players()) {
+                openLoadout(player.player());
+            }
         }
         if (isTdm()) {
             roundDeadlineTick = Bukkit.getCurrentTick() + TDM_SECONDS * 20L;
@@ -602,7 +622,7 @@ public final class MatchSession {
                         : (team == TeamColor.RED ? "red" : "blue");
                 Location spawn = currentPlugin.roomBindings().randomSpawn(room.getRoomName(), side, random);
                 if (spawn == null) {
-                    spawn = respawnLocation(player.player());
+                    spawn = combatSpawn(player.player());
                 }
                 if (spawn != null) {
                     player.player().teleport(spawn);
@@ -886,6 +906,7 @@ public final class MatchSession {
             roundTask.cancel();
             roundTask = null;
         }
+        awaitingLoadout.clear();
         for (Map.Entry<UUID, Sidebar> entry : sidebars.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null) {
@@ -1016,11 +1037,19 @@ public final class MatchSession {
         if (phase != MatchPhase.WAITING) {
             applyMatchEffects(bukkitPlayer);
         }
-        if (isFfa() && phase == MatchPhase.LIVE) {
-            ffaAnchor.putIfAbsent(player.getUniqueId(), (long) Bukkit.getCurrentTick());
-        }
-        if (phase == MatchPhase.LIVE) {
-            Location spawn = respawnLocation(bukkitPlayer);
+        if ((isFfa() || isTdm()) && phase == MatchPhase.LIVE) {
+            if (isFfa()) {
+                ffaAnchor.putIfAbsent(player.getUniqueId(), (long) Bukkit.getCurrentTick());
+            }
+            awaitingLoadout.add(player.getUniqueId());
+            dead.remove(player.getUniqueId());
+            Location wait = respawnLocation(bukkitPlayer);
+            if (wait != null) {
+                bukkitPlayer.teleport(wait);
+            }
+            openLoadout(bukkitPlayer);
+        } else if (phase == MatchPhase.LIVE) {
+            Location spawn = combatSpawn(bukkitPlayer);
             if (spawn != null) {
                 bukkitPlayer.teleport(spawn);
             }
@@ -1079,6 +1108,7 @@ public final class MatchSession {
         lockedTeams.remove(uuid);
         ready.remove(uuid);
         dead.remove(uuid);
+        awaitingLoadout.remove(uuid);
         spectators.remove(uuid);
         armorLevel.remove(uuid);
         kits.remove(uuid);
@@ -1340,17 +1370,41 @@ public final class MatchSession {
         return plugin.maps() == null || plugin.maps().isInSite(room.mapId, location);
     }
 
+    /** 所有模式死亡/进入的落点：等待区，不是战斗出生点。 */
     public Location respawnLocation(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            var binding = plugin.roomBindings().get(room.getRoomName());
+            if (binding != null && binding.waiting != null) {
+                return binding.waiting;
+            }
+        }
+        if (room.waitLocation != null && room.waitLocation.getWorld() != null) {
+            return room.waitLocation;
+        }
+        return player.getWorld().getSpawnLocation();
+    }
+
+    /** 选完枪/回合开始后的战斗出生点。 */
+    public Location combatSpawn(Player player) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.roomBindings() != null) {
             var binding = plugin.roomBindings().get(room.getRoomName());
             if (binding != null) {
                 if (isDefuse()) {
-                    if (binding.waiting != null) {
-                        return binding.waiting;
+                    TeamColor team = teams.get(player.getUniqueId());
+                    if (team != null) {
+                        Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(),
+                                team == TeamColor.RED ? "red" : "blue", random);
+                        if (spawn != null) {
+                            return spawn;
+                        }
                     }
                 } else if (isFfa()) {
-                    return randomFfaSpawn(plugin, player);
+                    Location spawn = randomFfaSpawn(plugin, player);
+                    if (spawn != null) {
+                        return spawn;
+                    }
                 } else {
                     TeamColor team = teams.get(player.getUniqueId());
                     if (team != null) {
@@ -1363,10 +1417,7 @@ public final class MatchSession {
                 }
             }
         }
-        if (room.waitLocation != null && room.waitLocation.getWorld() != null) {
-            return room.waitLocation;
-        }
-        return player.getWorld().getSpawnLocation();
+        return respawnLocation(player);
     }
 
     /** FFA 复活点随机，尽量排除 3 格内有敌人的点（全被占则退回随机）。 */
@@ -1433,7 +1484,61 @@ public final class MatchSession {
                 plugin.armorService().apply(player, team);
             }
         }
+        if (isFfa() || isTdm()) {
+            awaitingLoadout.add(player.getUniqueId());
+            openLoadout(player);
+        }
         player.sendActionBar(Component.text("已复活", NamedTextColor.GREEN));
+    }
+
+    /** 打开 FFA/TDM 的免费选枪界面；选完后才传送到战斗出生点。 */
+    public void openLoadout(Player player) {
+        if (!isFfa() && !isTdm()) {
+            return;
+        }
+        if (!player.isOnline() || phase != MatchPhase.LIVE) {
+            return;
+        }
+        io.mczju.mcgo.ui.LoadoutMenu.open(player, this);
+    }
+
+    /** 选枪确认：替换主武器并传送到随机战斗出生点。 */
+    public void spawnWithLoadout(Player player, String weaponId) {
+        if (!isFfa() && !isTdm()) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.weapons() == null) {
+            return;
+        }
+        WeaponSpec spec = plugin.weapons().weapon(weaponId);
+        if (spec == null) {
+            return;
+        }
+        awaitingLoadout.remove(player.getUniqueId());
+        dead.remove(player.getUniqueId());
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setHealth(20.0);
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        applyMatchEffects(player);
+        if (plugin.weaponService() != null) {
+            plugin.weaponService().resetCombatState(player);
+            plugin.weaponService().removeMcgoItems(player);
+            if (plugin.grenades() != null) {
+                plugin.grenades().removeItems(player);
+            }
+            plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+            player.getInventory().setItem(0,
+                    plugin.weaponService().items().createWeapon(spec, spec.magazine(), false));
+        }
+        Location spawn = combatSpawn(player);
+        if (spawn != null) {
+            player.teleport(spawn);
+        }
+        player.closeInventory();
+        player.sendActionBar(Component.text("已选择 " + spec.name(), NamedTextColor.GREEN));
+        updateSidebar();
     }
 
     /**
@@ -1622,7 +1727,9 @@ public final class MatchSession {
         if (isFfa()) {
             lines.add(Component.text("击杀 " + killsOf(uuid) + " · 第 1", NamedTextColor.WHITE));
             lines.add(Sidebar.divider());
-            if (dead.contains(uuid)) {
+            if (awaitingLoadout.contains(uuid)) {
+                lines.add(Component.text("选择武器中…", NamedTextColor.GOLD));
+            } else if (dead.contains(uuid)) {
                 lines.add(Component.text("重生中…", NamedTextColor.GRAY));
             } else {
                 lines.add(Component.text("死亡 " + deathsOf(uuid) + " · 在线 " + players().size(),
@@ -1693,7 +1800,7 @@ public final class MatchSession {
         int count = 0;
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
-            if (teams.containsKey(uuid) && !dead.contains(uuid)) {
+            if (teams.containsKey(uuid) && !dead.contains(uuid) && !awaitingLoadout.contains(uuid)) {
                 count++;
             }
         }
@@ -1704,7 +1811,8 @@ public final class MatchSession {
         int count = 0;
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
-            if (teams.get(uuid) == team && !dead.contains(uuid) && !player.player().isDead()) {
+            if (teams.get(uuid) == team && !dead.contains(uuid)
+                    && !awaitingLoadout.contains(uuid) && !player.player().isDead()) {
                 count++;
             }
         }

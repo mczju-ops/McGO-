@@ -132,8 +132,7 @@ public final class GrenadeService implements Listener {
             return;
         }
         MatchSession session = sessionOf(player);
-        if (session == null || session.phase() != MatchPhase.LIVE
-                || session.isDead(player.getUniqueId())
+        if (session == null || !session.isCombatReady(player.getUniqueId())
                 || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
             return;
         }
@@ -243,7 +242,8 @@ public final class GrenadeService implements Listener {
         Location losPoint = origin.clone().add(0, 1.0, 0);
         playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
         for (Player victim : sessionPlayers(state.session)) {
-            if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
+            if (!state.session.isCombatReady(victim.getUniqueId())
+                    || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
                     || victim.getWorld() != origin.getWorld()) {
                 continue;
             }
@@ -270,7 +270,8 @@ public final class GrenadeService implements Listener {
         Location losPoint = origin.clone().add(0, 1.0, 0);
         playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
         for (Player victim : sessionPlayers(state.session)) {
-            if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
+            if (!state.session.isCombatReady(victim.getUniqueId())
+                    || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
                     || victim.getWorld() != origin.getWorld()) {
                 continue;
             }
@@ -343,7 +344,8 @@ public final class GrenadeService implements Listener {
                 }
                 ticks -= 20;
                 for (Player viewer : sessionPlayers(state.session)) {
-                    if (viewer.isDead() || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                    if (!state.session.isCombatReady(viewer.getUniqueId())
+                            || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR
                             || viewer.getWorld() != origin.getWorld()
                             || viewer.getLocation().distanceSquared(origin) > 4.0 * 4.0) {
                         continue;

@@ -286,8 +286,24 @@ public final class McGOPlugin extends JavaPlugin {
                                 McGOGame game = gameOf(player);
                                 if (game == null) {
                                     player.sendMessage(Component.text("你还没有加入房间。"));
+                                } else if (game.session() != null
+                                        && (game.session().isFfa() || game.session().isTdm())) {
+                                    game.session().openLoadout(player);
                                 } else {
                                     BuyMenu.open(player, game, "PISTOL");
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("loadout").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player == null) {
+                                    return Command.SINGLE_SUCCESS;
+                                }
+                                McGOGame game = gameOf(player);
+                                if (game == null || game.session() == null) {
+                                    player.sendMessage(Component.text("你还没有加入对局。"));
+                                } else {
+                                    game.session().openLoadout(player);
                                 }
                                 return Command.SINGLE_SUCCESS;
                             }))
