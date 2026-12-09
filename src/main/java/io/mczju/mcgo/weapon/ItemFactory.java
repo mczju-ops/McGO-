@@ -18,6 +18,7 @@ import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.economy.ShopCatalog;
 import io.mczju.mcgo.economy.ShopService;
 import io.mczju.mcgo.player.McGOPlayerData;
+import io.mczju.mcgo.ui.WeaponColors;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 
 import java.util.ArrayList;
@@ -73,7 +74,7 @@ public final class ItemFactory {
     public ItemStack createWeapon(WeaponSpec spec, int ammo, boolean scoped) {
         ItemStack stack = spec.isSpyglassScope() ? spyglassWithCrossbowModel() : new ItemStack(Material.CROSSBOW);
         ItemMeta meta = stack.getItemMeta();
-        meta.displayName(Component.text(spec.name(), NamedTextColor.GOLD, TextDecoration.BOLD)
+        meta.displayName(Component.text(spec.name(), WeaponColors.of(spec.price()), TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, spec.id());
         meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, Math.max(0, ammo));

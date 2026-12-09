@@ -36,6 +36,7 @@ import io.mczju.mcgo.weapon.WeaponService;
 import io.mczju.mcgo.weapon.WeaponSpec;
 import io.mczju.mcgo.ui.BuyHotkeyListener;
 import io.mczju.mcgo.ui.BuyMenu;
+import io.mczju.mcgo.ui.CodexMenu;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
 import io.mczju.mcgo.ui.RoomSettingsMenu;
@@ -300,6 +301,13 @@ public final class McGOPlugin extends JavaPlugin {
                                 Player player = player(context.getSource().getSender());
                                 if (player != null) {
                                     ShopMenu.open(player);
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("codex").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player != null) {
+                                    CodexMenu.open(player);
                                 }
                                 return Command.SINGLE_SUCCESS;
                             }))
@@ -579,7 +587,8 @@ public final class McGOPlugin extends JavaPlugin {
         sender.sendMessage(Component.text("/mcgo — 房间列表  ·  /mcgo join <房间> — 加入"));
         sender.sendMessage(Component.text("/mcgo ready — 准备  ·  /mcgo team — 队伍  ·  /mcgo leave — 离开"));
         sender.sendMessage(Component.text("/mcgo loadout — 死斗/TDM 选枪  ·  /mcgo buy — 爆破购买"));
-        sender.sendMessage(Component.text("/mcgo shop — 商店  ·  /mcgo settings — 个人设置"));
+        sender.sendMessage(Component.text("/mcgo shop — 商店  ·  /mcgo codex — 枪械图鉴"));
+        sender.sendMessage(Component.text("/mcgo settings — 个人设置"));
         sender.sendMessage(Component.text("/mcgo profile [玩家] — 档案  ·  /mcgo top [today] — 排行榜"));
     }
 

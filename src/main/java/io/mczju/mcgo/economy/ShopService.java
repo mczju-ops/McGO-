@@ -261,9 +261,46 @@ public final class ShopService {
             return new ItemStack(knifeMaterial(item));
         }
         if (item.category() == ShopCatalog.Category.HIT) {
-            Material material = material(item.material(), Material.IRON_BLOCK);
-            return new ItemStack(material);
+            return new ItemStack(hitIcon(item));
         }
-        return new ItemStack(Material.BLAZE_POWDER);
+        return new ItemStack(trailIcon(item));
+    }
+
+    /** 烟花弹道统一用烟火之星；其他弹道按表现挑材质，避免整页同图标。 */
+    private Material trailIcon(ShopCatalog.ShopItem item) {
+        String id = item.id();
+        if (id.startsWith("trail_firework")) {
+            return Material.FIREWORK_STAR;
+        }
+        return switch (id) {
+            case "trail_default" -> Material.ARROW;
+            case "trail_crystal" -> Material.AMETHYST_SHARD;
+            case "trail_yellow_purple", "trail_yellowgreen_white", "trail_red_yellow",
+                    "trail_gray_white", "trail_pink_lightblue", "trail_red_green" ->
+                    Material.GLOWSTONE_DUST;
+            case "trail_yellow_black" -> Material.GOLD_NUGGET;
+            case "trail_wax" -> Material.HONEYCOMB;
+            case "trail_witch" -> Material.SPIDER_EYE;
+            case "trail_ash" -> Material.GUNPOWDER;
+            case "trail_soul" -> Material.SOUL_LANTERN;
+            default -> Material.BLAZE_POWDER;
+        };
+    }
+
+    /** 命中特效也逐项换图标，避免全部用 IRON_BLOCK。 */
+    private Material hitIcon(ShopCatalog.ShopItem item) {
+        return switch (item.id()) {
+            case "hit_default" -> Material.TARGET;
+            case "hit_egg" -> Material.EGG;
+            case "hit_crystal" -> Material.AMETHYST_SHARD;
+            case "hit_dirt" -> Material.DIRT;
+            case "hit_sea_lantern" -> Material.SEA_LANTERN;
+            case "hit_gold" -> Material.GOLD_INGOT;
+            case "hit_soul" -> Material.SOUL_LANTERN;
+            case "hit_flame" -> Material.BLAZE_POWDER;
+            case "hit_cherry" -> Material.PINK_PETALS;
+            case "hit_water" -> Material.LILY_PAD;
+            default -> material(item.material(), Material.IRON_BLOCK);
+        };
     }
 }

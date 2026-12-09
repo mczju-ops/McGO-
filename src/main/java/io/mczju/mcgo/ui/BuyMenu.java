@@ -97,10 +97,11 @@ public final class BuyMenu {
             holder.offers().put(slot, spec.id());
             boolean owned = owned(player, items, spec);
             Material icon = spec.isSpyglassScope() ? Material.SPYGLASS : Material.CROSSBOW;
-            inventory.setItem(slot, GuiItems.item(icon, spec.name(), NamedTextColor.WHITE,
+            String description = spec.description() == null || spec.description().isBlank()
+                    ? "" : spec.description();
+            inventory.setItem(slot, GuiItems.item(icon, spec.name(), WeaponColors.of(spec.price()),
+                    description,
                     priceLine(session, player, spec.price()),
-                    "伤害  " + trim(spec.damage()) + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
-                    "弹匣  " + spec.magazine() + "  ·  射速 " + spec.fireInterval() + "t",
                     owned ? "已拥有（右键退款）" : "左键购买"));
             slot++;
         }

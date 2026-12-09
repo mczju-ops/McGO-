@@ -20,7 +20,8 @@ public final class McGoMenuHolder implements InventoryHolder {
         SHOP,
         SHOP_CONFIRM,
         PLAYER_SETTINGS,
-        LOADOUT
+        LOADOUT,
+        CODEX
     }
 
     private final Type type;

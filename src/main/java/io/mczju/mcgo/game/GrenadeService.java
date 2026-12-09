@@ -338,7 +338,7 @@ public final class GrenadeService implements Listener {
                 if (ticks <= 0 || !plugin.isEnabled()) {
                     return;
                 }
-                ticks -= 5;
+                ticks -= 4;
                 for (Player viewer : sessionPlayers(state.session)) {
                     if (viewer.getWorld() != cloud.getWorld()
                             || viewer.getLocation().distanceSquared(cloud) > 32 * 32) {
@@ -347,12 +347,12 @@ public final class GrenadeService implements Listener {
                     // 06 的 6 格烟团：CAMPFIRE_COSY_SMOKE 是单体体积最大、遮挡最强的原版烟粒子，
                     // 用两层错位铺满，避免只有一条竖烟。
                     viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, cloud,
-                            80, 6.0, 2.4, 6.0, 0.02);
+                            80, 4.8, 2.2, 4.8, 0.02);
                     viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE,
-                            cloud.clone().add(0, 1.4, 0),
-                            55, 5.2, 2.0, 5.2, 0.02);
+                            cloud.clone().add(0, 1.2, 0),
+                            55, 4.2, 1.8, 4.2, 0.02);
                     viewer.spawnParticle(Particle.LARGE_SMOKE, cloud,
-                            30, 5.5, 2.0, 5.5, 0.02);
+                            30, 4.4, 1.8, 4.4, 0.02);
                 }
             }
         }, 0L, 4L);
