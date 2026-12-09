@@ -7,6 +7,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -79,6 +80,9 @@ public final class ItemFactory {
         meta.getPersistentDataContainer().set(weaponKey, PersistentDataType.STRING, spec.id());
         meta.getPersistentDataContainer().set(ammoKey, PersistentDataType.INTEGER, Math.max(0, ammo));
         meta.addEnchant(Enchantment.UNBREAKING, 10, true);
+        // 耐久 X 只是内部保护，不把数值/附魔 tooltip 露在 lore 里。
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
+                ItemFlag.HIDE_UNBREAKABLE);
         meta.setCustomModelData(1000 + Math.abs(spec.id().hashCode() % 100));
         stack.setItemMeta(meta);
         applyScopeTexture(stack, spec, scoped);
@@ -104,12 +108,13 @@ public final class ItemFactory {
         }
         meta.setUnbreakable(true);
         meta.addEnchant(Enchantment.UNBREAKING, 10, true);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
+                ItemFlag.HIDE_UNBREAKABLE);
         meta.displayName(Component.text(name, NamedTextColor.WHITE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
         meta.setCustomModelData(1100);
-        meta.lore(List.of(Component.text("左键挥刀  ·  伤害 10", NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false)));
+        meta.lore(List.of());
         stack.setItemMeta(meta);
         return stack;
     }
@@ -157,35 +162,16 @@ public final class ItemFactory {
     }
 
     public void updateLore(ItemStack stack, WeaponSpec spec, int ammo, boolean scoped) {
+        // 局内武器 lore 只保留 description；数值/开火提示只在图鉴里。
         ItemMeta meta = stack.getItemMeta();
         List<Component> lore = new ArrayList<>();
-        McGOPlugin plugin = McGOPlugin.getInstance();
-        var messages = plugin == null ? null : plugin.messages();
-        if (spec.description() != null && !spec.description().isBlank() && messages != null) {
-            lore.add(messages.text("weapon.lore.description", "description", spec.description()));
-        }
-        if (messages != null) {
-            lore.add(messages.text(spec.isShotgun() ? "weapon.lore.shotgun" : "weapon.lore.damage",
-                    "damage", trim(spec.damage()),
-                    "multiplier", trim(spec.headshotMultiplier())));
-            lore.add(messages.text("weapon.lore.ammo",
-                    "ammo", String.valueOf(ammo), "magazine", String.valueOf(spec.magazine())));
-            lore.add(messages.text("weapon.lore.rate",
-                    "interval", String.valueOf(spec.fireInterval()), "range", spec.rangePreset()));
-            String hintKey = spec.isFakeScope()
-                    ? (scoped ? "weapon.hint.fake-scoped" : "weapon.hint.fake")
-                    : (spec.isSpyglassScope() ? "weapon.hint.spyglass" : "weapon.hint.normal");
-            lore.add(messages.text("weapon.lore.hint-scope", "hint", messages.raw(hintKey)));
-        } else {
-            lore.add(Component.text("伤害  " + trim(spec.damage())
-                    + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
-                    NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("弹药  " + ammo + " / " + spec.magazine(), NamedTextColor.WHITE)
-                    .decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("射速  " + spec.fireInterval() + "t  ·  射程 " + spec.rangePreset(),
-                    NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text(hintOf(spec, scoped), NamedTextColor.YELLOW)
-                    .decoration(TextDecoration.ITALIC, false));
+        if (spec.description() != null && !spec.description().isBlank()) {
+            McGOPlugin plugin = McGOPlugin.getInstance();
+            var messages = plugin == null ? null : plugin.messages();
+            Component line = messages == null
+                    ? Component.text(spec.description(), NamedTextColor.GRAY)
+                    : messages.text("weapon.lore.description", "description", spec.description());
+            lore.add(line.decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lore);
         stack.setItemMeta(meta);

@@ -48,10 +48,8 @@ public final class LoadoutMenu {
             inventory.setItem(slot, GuiItems.item(icon(spec),
                     Component.text(spec.name(), selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
                             TextDecoration.BOLD),
-                    m.text("loadout.item-line",
-                            "category", spec.category(),
-                            "interval", String.valueOf(spec.fireInterval()),
-                            "damage", String.format("%.1f", spec.damage())),
+                    Component.text(spec.description() == null ? "" : spec.description(),
+                            NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                     selected ? m.text("loadout.selected") : m.text("loadout.select")));
             slot++;
         }
@@ -107,10 +105,8 @@ public final class LoadoutMenu {
             holder.getInventory().setItem(entry.getKey(), GuiItems.item(icon(spec),
                     Component.text(spec.name(), selected ? NamedTextColor.GREEN : NamedTextColor.WHITE,
                             TextDecoration.BOLD),
-                    m.text("loadout.item-line",
-                            "category", spec.category(),
-                            "interval", String.valueOf(spec.fireInterval()),
-                            "damage", String.format("%.1f", spec.damage())),
+                    Component.text(spec.description() == null ? "" : spec.description(),
+                            NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                     selected ? m.text("loadout.selected") : m.text("loadout.select")));
         }
         holder.getInventory().setItem(49, GuiItems.item(Material.LIME_CONCRETE,

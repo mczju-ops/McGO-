@@ -5,6 +5,7 @@ import io.mczju.mczjuitemcreator.builder.ItemBuilder;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -128,7 +129,8 @@ public final class BombService implements Listener {
             stack = new ItemStack(Material.CLOCK);
         }
         var meta = stack.getItemMeta();
-        meta.displayName(Component.text("C4 炸弹", NamedTextColor.RED));
+        meta.displayName(Component.text("C4 炸弹", NamedTextColor.RED)
+                .decoration(TextDecoration.ITALIC, false));
         meta.setCustomModelData(1200);
         meta.getPersistentDataContainer().set(bombKey, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
@@ -146,9 +148,11 @@ public final class BombService implements Listener {
     public ItemStack kitItem() {
         ItemStack stack = new ItemStack(Material.SHEARS);
         var meta = stack.getItemMeta();
-        meta.displayName(Component.text("拆弹器", NamedTextColor.GREEN));
+        meta.displayName(Component.text("拆弹器", NamedTextColor.GREEN)
+                .decoration(TextDecoration.ITALIC, false));
         meta.setUnbreakable(true);
-        meta.lore(List.of(Component.text("拆弹时间 6s → 3s（本回合）", NamedTextColor.GRAY)));
+        meta.lore(List.of(Component.text("拆弹时间 6s → 3s（本回合）", NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false)));
         meta.getPersistentDataContainer().set(kitKey, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
         return stack;

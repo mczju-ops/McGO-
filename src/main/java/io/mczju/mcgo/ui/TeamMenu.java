@@ -116,9 +116,12 @@ public final class TeamMenu {
         meta.displayName(Component.text(ext.getName(), color, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.lore(List.of(
-                Component.text("队伍  " + teamName, NamedTextColor.GRAY),
-                Component.text("房主  " + (session.isOwner(ext.getUniqueId()) ? "是" : "否"), NamedTextColor.GRAY),
+                Component.text("队伍  " + teamName, NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("房主  " + (session.isOwner(ext.getUniqueId()) ? "是" : "否"), NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
                 Component.text(session.transferSelecting() ? "点击转让房主" : "", NamedTextColor.DARK_GRAY)
+                        .decoration(TextDecoration.ITALIC, false)
         ));
         head.setItemMeta(meta);
         return head;

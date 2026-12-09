@@ -6,6 +6,7 @@ import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -25,10 +26,14 @@ public final class BindingCommands {
     public static void wand(Player player) {
         ItemStack wand = new ItemStack(Material.BLAZE_ROD);
         var meta = wand.getItemMeta();
-        meta.displayName(Component.text("McGO 场地绑定棒", NamedTextColor.GOLD));
-        meta.lore(List.of(Component.text("左键方块 = pos1", NamedTextColor.GRAY),
-                Component.text("右键方块 = pos2", NamedTextColor.GRAY),
-                Component.text("然后 /mcgoop bind site <room> <A|B>", NamedTextColor.GRAY)));
+        meta.displayName(Component.text("McGO 场地绑定棒", NamedTextColor.GOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(Component.text("左键方块 = pos1", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("右键方块 = pos2", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("然后 /mcgoop bind site <room> <A|B>", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false)));
         meta.getPersistentDataContainer().set(key(player), PersistentDataType.BYTE, (byte) 1);
         wand.setItemMeta(meta);
         player.getInventory().addItem(wand);

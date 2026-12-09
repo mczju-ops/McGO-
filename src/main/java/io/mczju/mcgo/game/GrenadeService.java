@@ -353,6 +353,11 @@ public final class GrenadeService implements Listener {
                             55, 4.2, 1.8, 4.2, 0.02);
                     viewer.spawnParticle(Particle.LARGE_SMOKE, cloud,
                             30, 4.4, 1.8, 4.4, 0.02);
+                    // 用户实测建议：explosion_emitter 的一次性体积更大，低频叠加补满烟团。
+                    if (ticks % 12 == 0) {
+                        viewer.spawnParticle(Particle.EXPLOSION_EMITTER, cloud,
+                                1, 0, 0, 0, 0);
+                    }
                 }
             }
         }, 0L, 4L);
