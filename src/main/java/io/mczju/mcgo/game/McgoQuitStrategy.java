@@ -26,15 +26,34 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             // 关服时 McGO 已 disabled，默认策略可能再注册任务；这里直接跳过。
             return;
         }
+        MatchSession session = mcgoGame.session();
         if (player.player().isOnline()) {
+            // 先删该玩家旧尸体，再处理“携带者掉线生成带包尸体”，避免刚生成的包尸被顺手删掉。
+            if (plugin.corpseService() != null) {
+                plugin.corpseService().cleanupForOwner(player.getUniqueId());
+            }
+            boolean hadBomb = plugin.bombService() != null
+                    && plugin.bombService().isBomb(player.player().getInventory().getItem(4));
+            if (plugin.bombService() != null) {
+                plugin.bombService().onCarrierQuit(player.player());
+            }
+            if (!hadBomb && plugin.corpseService() != null) {
+                // 非携带者退出也生成尸体；携带者已由 onCarrierQuit 处理。
+                plugin.corpseService().spawnQuitCorpse(player.player(), session);
+            }
+            if (plugin.bombService() != null) {
+                plugin.bombService().removeItems(player.player());
+            }
             if (plugin.weaponService() != null) {
                 plugin.weaponService().removeMcgoItems(player.player());
+            }
+            if (plugin.grenades() != null) {
+                plugin.grenades().removeItems(player.player());
             }
             if (plugin.armorService() != null) {
                 plugin.armorService().remove(player.player());
             }
         }
-        MatchSession session = mcgoGame.session();
         if (session != null) {
             session.onLeave(player);
         }

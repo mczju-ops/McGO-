@@ -19,7 +19,7 @@ public final class BuyHotkeyListener implements Listener {
             return;
         }
         var session = mcgo.session();
-        if (!session.isDefuse() || session.phase() != MatchPhase.PREP) {
+        if (!session.isDefuse() || !session.canBuy()) {
             return;
         }
         event.setCancelled(true);

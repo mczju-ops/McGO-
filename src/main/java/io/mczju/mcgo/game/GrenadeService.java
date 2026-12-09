@@ -1,16 +1,19 @@
 package io.mczju.mcgo.game;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.combat.GrenadeMath;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.entity.Player;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -20,40 +23,67 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.util.Vector;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * 简化投掷物：雪球载体 + 自定义 PDC，命中即生效（暂不做自定义反弹）。
- * 烟/闪/雷/毒气都按 06 的半径与大致数值。
+ * 投掷物：雪球载体 + 自定义引信/反弹/效果。
+ *
+ * <p>与 06 对齐：
+ * <ul>
+ *   <li>烟 60t 引信、15s 粒子；闪 30t、10 格 LOS + 背对减半；雷 60t、5 格 LOS、5~30 伤害；</li>
+ *   <li>毒气接触方块即爆、4 格云 8s、每秒 6 点 + 缓慢；</li>
+ *   <li>只影响本局玩家；结束/中止按 UUID 删实体与任务。</li>
+ * </ul>
  */
 public final class GrenadeService implements Listener {
 
     public enum Type {
-        HE("手雷", 200),
-        FLASH("闪光", 200),
-        SMOKE("烟雾", 200),
-        GAS("毒气", 200);
+        HE("手雷", 200, 60),
+        FLASH("闪光", 200, 30),
+        SMOKE("烟雾", 200, 60),
+        GAS("毒气", 200, 0);
 
         public final String display;
         public final int price;
+        public final int fuseTicks;
 
-        Type(String display, int price) {
+        Type(String display, int price, int fuseTicks) {
             this.display = display;
             this.price = price;
+            this.fuseTicks = fuseTicks;
+        }
+    }
+
+    private static final class LiveGrenade {
+        private final Type type;
+        private final UUID owner;
+        private final MatchSession session;
+        private UUID entity;
+        private boolean dead;
+
+        private LiveGrenade(Type type, UUID owner, MatchSession session, UUID entity) {
+            this.type = type;
+            this.owner = owner;
+            this.session = session;
+            this.entity = entity;
         }
     }
 
     private final McGOPlugin plugin;
     private final NamespacedKey key;
-    private final java.util.Map<UUID, Type> live = new java.util.HashMap<>();
-    private final Set<BukkitTask> tasks = new HashSet<>();
+    private final Map<UUID, LiveGrenade> live = new HashMap<>();
+    private final Map<BukkitTask, MatchSession> tasks = new HashMap<>();
+    private final Map<UUID, Long> lastThrow = new HashMap<>();
 
     public GrenadeService(McGOPlugin plugin) {
         this.plugin = plugin;
@@ -84,10 +114,15 @@ public final class GrenadeService implements Listener {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 投掷
+    // ------------------------------------------------------------------
+
     @EventHandler
     public void onThrow(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_AIR
-                && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
+        if (event.getHand() != EquipmentSlot.HAND
+                || (event.getAction() != Action.RIGHT_CLICK_AIR
+                && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }
         Player player = event.getPlayer();
@@ -97,9 +132,17 @@ public final class GrenadeService implements Listener {
             return;
         }
         MatchSession session = sessionOf(player);
-        if (session == null || !session.isDefuse() || session.phase() != MatchPhase.LIVE) {
+        if (session == null || session.phase() != MatchPhase.LIVE
+                || session.isDead(player.getUniqueId())
+                || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
             return;
         }
+        long now = System.currentTimeMillis();
+        Long last = lastThrow.get(player.getUniqueId());
+        if (last != null && now - last < 500) {
+            return;
+        }
+        lastThrow.put(player.getUniqueId(), now);
         event.setCancelled(true);
         if (stack.getAmount() <= 1) {
             player.getInventory().setItemInMainHand(null);
@@ -107,11 +150,16 @@ public final class GrenadeService implements Listener {
             stack.setAmount(stack.getAmount() - 1);
             player.getInventory().setItemInMainHand(stack);
         }
-        Location eye = player.getEyeLocation();
-        var velocity = eye.getDirection().normalize().multiply(0.6);
+        Vector velocity = player.getEyeLocation().getDirection().normalize().multiply(0.5);
         Snowball snowball = player.launchProjectile(Snowball.class, velocity);
         snowball.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
-        live.put(snowball.getUniqueId(), type);
+        LiveGrenade state = new LiveGrenade(type, player.getUniqueId(), session, snowball.getUniqueId());
+        live.put(snowball.getUniqueId(), state);
+        if (type.fuseTicks > 0) {
+            BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin,
+                    () -> fuseOut(state), type.fuseTicks);
+            tasks.put(task, session);
+        }
     }
 
     @EventHandler
@@ -119,29 +167,26 @@ public final class GrenadeService implements Listener {
         if (!(event.getEntity() instanceof Snowball snowball)) {
             return;
         }
-        Type type = live.remove(snowball.getUniqueId());
-        if (type == null) {
-            snowball.remove();
+        LiveGrenade state = live.remove(snowball.getUniqueId());
+        if (state == null || state.dead) {
+            // 不是我们的雪球：绝不删除别家实体。
             return;
         }
-        if (type == Type.GAS) {
-            detonate(type, snowball.getLocation());
+        if (state.type == Type.GAS || event.getHitBlockFace() == null) {
+            detonate(state, snowball.getLocation());
             snowball.remove();
             return;
         }
         BlockFace face = event.getHitBlockFace();
-        if (face == null) {
-            detonate(type, snowball.getLocation());
-            snowball.remove();
-            return;
-        }
         Vector velocity = snowball.getVelocity();
         Vector normal = face.getDirection().normalize();
-        Vector reflected = velocity.clone().subtract(normal.clone().multiply(2 * velocity.dot(normal)));
-        reflected.multiply(0.55);
-        reflected.setY(reflected.getY() * 0.7);
+        double normalSpeed = velocity.dot(normal);
+        Vector tangential = velocity.clone().subtract(normal.clone().multiply(normalSpeed));
+        // 06 §2：切向 ×0.8，法向 ×0.5 并反转；|v| < 0.12 直接引爆。
+        Vector reflected = tangential.multiply(0.8)
+                .subtract(normal.clone().multiply(normalSpeed * 0.5));
         if (reflected.length() < 0.12) {
-            detonate(type, snowball.getLocation());
+            detonate(state, snowball.getLocation());
             snowball.remove();
             return;
         }
@@ -149,39 +194,108 @@ public final class GrenadeService implements Listener {
         Snowball bounced = snowball.getWorld().spawn(next, Snowball.class, entity -> {
             entity.setVelocity(reflected);
             entity.setShooter(snowball.getShooter());
-            entity.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
+            entity.getPersistentDataContainer().set(key, PersistentDataType.STRING, state.type.name());
         });
-        live.put(bounced.getUniqueId(), type);
+        state.entity = bounced.getUniqueId();
+        live.put(bounced.getUniqueId(), state);
         snowball.remove();
     }
 
-    private void detonate(Type type, Location location) {
-        switch (type) {
-            case HE -> explode(location);
-            case FLASH -> flash(location);
-            case SMOKE -> smoke(location);
-            case GAS -> gas(location);
+    private void fuseOut(LiveGrenade state) {
+        if (state.dead) {
+            return;
+        }
+        if (state.entity == null) {
+            return;
+        }
+        var entity = Bukkit.getEntity(state.entity);
+        if (entity == null) {
+            state.dead = true;
+            return;
+        }
+        detonate(state, entity.getLocation());
+        entity.remove();
+    }
+
+    // ------------------------------------------------------------------
+    // 效果
+    // ------------------------------------------------------------------
+
+    private void detonate(LiveGrenade state, Location location) {
+        if (state.dead) {
+            return;
+        }
+        state.dead = true;
+        if (state.entity != null) {
+            live.remove(state.entity);
+        }
+        switch (state.type) {
+            case HE -> explode(state, location);
+            case FLASH -> flash(state, location);
+            case SMOKE -> smoke(state, location);
+            case GAS -> gas(state, location);
         }
     }
 
-    private void explode(Location location) {
-        location.getWorld().spawnParticle(Particle.EXPLOSION, location, 3, 0.3, 0.3, 0.3, 0);
-        location.getWorld().playSound(location, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f);
-        for (Player player : location.getWorld().getNearbyPlayers(location, 4)) {
-            player.damage(8.0);
+    private void explode(LiveGrenade state, Location location) {
+        Location center = location.clone().add(0, 1.0, 0);
+        playToSession(state.session, center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
+        Player attacker = Bukkit.getPlayer(state.owner);
+        for (Player victim : sessionPlayers(state.session)) {
+            if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                    || victim.getWorld() != center.getWorld()) {
+                continue;
+            }
+            double distance = victim.getLocation().distance(center);
+            if (distance > GrenadeMath.HE_RADIUS || !hasLineOfSight(center, victim)) {
+                continue;
+            }
+            double damage = GrenadeMath.heDamage(distance);
+            victim.setNoDamageTicks(0);
+            if (attacker != null) {
+                victim.damage(damage, attacker);
+            } else {
+                victim.damage(damage);
+            }
+            Vector push = victim.getLocation().toVector().subtract(center.toVector());
+            if (push.lengthSquared() > 0.01) {
+                victim.setVelocity(victim.getVelocity().add(push.normalize().multiply(0.3)));
+            }
         }
     }
 
-    private void flash(Location location) {
-        location.getWorld().playSound(location, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f);
-        for (Player player : location.getWorld().getNearbyPlayers(location, 10)) {
-            int duration = 30 + 10 * (int) Math.floor(player.getLocation().distance(location));
-            player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, Math.min(130, duration), 0));
+    private void flash(LiveGrenade state, Location location) {
+        Location center = location.clone().add(0, 1.0, 0);
+        playToSession(state.session, center, Sound.ENTITY_GENERIC_EXPLODE, 1.2f, 1.4f, 32);
+        for (Player victim : sessionPlayers(state.session)) {
+            if (victim.isDead() || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                    || victim.getWorld() != center.getWorld()) {
+                continue;
+            }
+            double distance = victim.getLocation().distance(center);
+            if (distance > GrenadeMath.FLASH_RADIUS || !hasLineOfSight(center, victim)) {
+                continue;
+            }
+            double angle = 180.0;
+            if (distance > 0.1) {
+                Vector toBlast = center.toVector().subtract(victim.getEyeLocation().toVector());
+                angle = Math.toDegrees(victim.getEyeLocation().getDirection().angle(toBlast));
+            }
+            int duration = GrenadeMath.flashDuration(distance, angle);
+            if (duration <= 0) {
+                continue;
+            }
+            PotionEffect current = victim.getPotionEffect(PotionEffectType.DARKNESS);
+            if (current == null || current.getDuration() < duration) {
+                victim.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, duration, 0, false, false));
+            }
+            victim.playSound(victim.getLocation(), Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 1.6f);
         }
     }
 
-    private void smoke(Location location) {
-        location.getWorld().playSound(location, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f);
+    private void smoke(LiveGrenade state, Location location) {
+        Location cloud = location.clone().add(0, 1.0, 0);
+        playToSession(state.session, cloud, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 1.0f, 32);
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
             int ticks = 300;
 
@@ -191,31 +305,145 @@ public final class GrenadeService implements Listener {
                     return;
                 }
                 ticks -= 10;
-                location.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE,
-                        location, 25, 3.0, 1.0, 3.0, 0.01);
+                for (Player viewer : sessionPlayers(state.session)) {
+                    if (viewer.getWorld() != cloud.getWorld()
+                            || viewer.getLocation().distanceSquared(cloud) > 32 * 32) {
+                        continue;
+                    }
+                    viewer.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, cloud,
+                            18, 4.5, 1.5, 4.5, 0.01);
+                    viewer.spawnParticle(Particle.LARGE_SMOKE, cloud,
+                            10, 4.0, 1.2, 4.0, 0.01);
+                }
             }
         }, 0L, 10L);
-        tasks.add(task);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        tasks.put(task, state.session);
+        BukkitTask stop = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             task.cancel();
             tasks.remove(task);
         }, 300L);
+        tasks.put(stop, state.session);
     }
 
-    private void gas(Location location) {
-        location.getWorld().playSound(location, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 0.8f);
-        for (Player player : location.getWorld().getNearbyPlayers(location, 6)) {
-            player.damage(6.0);
-            player.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 100, 0));
-        }
-    }
+    private void gas(LiveGrenade state, Location location) {
+        Location cloud = location.clone().add(0, 1.0, 0);
+        playToSession(state.session, cloud, Sound.BLOCK_CANDLE_EXTINGUISH, 1.0f, 0.8f, 32);
+        Player attacker = Bukkit.getPlayer(state.owner);
+        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+            int ticks = 160;
 
-    public void cleanup() {
-        for (BukkitTask task : tasks) {
+            @Override
+            public void run() {
+                if (ticks <= 0 || !plugin.isEnabled()) {
+                    return;
+                }
+                ticks -= 20;
+                for (Player viewer : sessionPlayers(state.session)) {
+                    if (viewer.isDead() || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                            || viewer.getWorld() != cloud.getWorld()
+                            || viewer.getLocation().distanceSquared(cloud) > 4.0 * 4.0) {
+                        continue;
+                    }
+                    viewer.setNoDamageTicks(0);
+                    if (attacker != null) {
+                        viewer.damage(6.0, attacker);
+                    } else {
+                        viewer.damage(6.0);
+                    }
+                    viewer.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, 0, false, false));
+                    // 不用 ITEM_SLIME：26.2 的部分 ITEM_* 粒子需要 ItemStack data，缺参会运行时报错。
+                    viewer.spawnParticle(Particle.SNEEZE, cloud, 6, 2.0, 1.0, 2.0, 0.01);
+                }
+            }
+        }, 0L, 20L);
+        tasks.put(task, state.session);
+        BukkitTask stop = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             task.cancel();
+            tasks.remove(task);
+        }, 160L);
+        tasks.put(stop, state.session);
+    }
+
+    // ------------------------------------------------------------------
+    // 工具/清理
+    // ------------------------------------------------------------------
+
+    private java.util.List<Player> sessionPlayers(MatchSession session) {
+        java.util.List<Player> result = new java.util.ArrayList<>();
+        if (session == null) {
+            return result;
         }
-        tasks.clear();
-        live.clear();
+        for (var ext : session.players()) {
+            result.add(ext.player());
+        }
+        return result;
+    }
+
+    private boolean hasLineOfSight(Location from, Player target) {
+        Vector delta = target.getEyeLocation().toVector().subtract(from.toVector());
+        double distance = delta.length();
+        if (distance < 0.2) {
+            return true;
+        }
+        RayTraceResult hit = from.getWorld().rayTraceBlocks(from, delta.normalize(),
+                Math.max(0.1, distance - 0.3), FluidCollisionMode.NEVER, true);
+        return hit == null;
+    }
+
+    private void playToSession(MatchSession session, Location location, Sound sound,
+                               float volume, float pitch, double radius) {
+        for (Player player : sessionPlayers(session)) {
+            if (player.getWorld() == location.getWorld()
+                    && player.getLocation().distanceSquared(location) <= radius * radius) {
+                player.playSound(location, sound, volume, pitch);
+            }
+        }
+    }
+
+    /** 删除玩家身上的投掷物物品（退出/结束）。 */
+    public void removeItems(Player player) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (type(stack) != null) {
+                inventory.setItem(slot, null);
+            }
+        }
+        if (type(inventory.getItemInOffHand()) != null) {
+            inventory.setItemInOffHand(null);
+        }
+    }
+
+    /** 清理本局投掷物实体/任务；{@code session == null} 表示全清。 */
+    public void cleanup(MatchSession session) {
+        java.util.Iterator<Map.Entry<BukkitTask, MatchSession>> taskIterator = tasks.entrySet().iterator();
+        while (taskIterator.hasNext()) {
+            Map.Entry<BukkitTask, MatchSession> entry = taskIterator.next();
+            if (session != null && entry.getValue() != session) {
+                continue;
+            }
+            entry.getKey().cancel();
+            taskIterator.remove();
+        }
+        java.util.Iterator<Map.Entry<UUID, LiveGrenade>> iterator = live.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, LiveGrenade> entry = iterator.next();
+            LiveGrenade state = entry.getValue();
+            if (session != null && state.session != session) {
+                continue;
+            }
+            state.dead = true;
+            var entity = Bukkit.getEntity(entry.getKey());
+            if (entity != null) {
+                entity.remove();
+            }
+            iterator.remove();
+        }
+        lastThrow.clear();
+    }
+
+    public int activeCount() {
+        return live.size();
     }
 
     private MatchSession sessionOf(Player player) {

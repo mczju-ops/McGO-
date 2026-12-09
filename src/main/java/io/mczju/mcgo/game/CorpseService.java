@@ -5,7 +5,9 @@ import io.mczju.mcgo.weapon.ItemFactory;
 import io.mczju.mcgo.weapon.WeaponSpec;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.ArmorStand;
@@ -20,53 +22,114 @@ import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * 爆破尸体：只生成头颅（名称=主武器→副武器→空手）；左键换枪；
- * 带包尸体 + 手持占位符左键换包；回合结束统一清理。
+ * 爆破尸体：只生成头颅（名称=主武器→副武器→空手），左键按槽位换枪；
+ * 带包尸体 + 手持占位符左键换包；回合/对局/中止/退出时按账本清理。
+ *
+ * <p>载体是隐身、小号、无重力、无敌的 ArmorStand（头盔=玩家头）。
+ * 设计文档写 ItemDisplay，但 ItemDisplay 没有可左键的碰撞箱；载体差异见 ADR 0014。
  */
 public final class CorpseService implements Listener {
 
-    private record Corpse(UUID stand, UUID owner, ItemStack primary, ItemStack secondary, boolean hasBomb) {
+    private record Corpse(UUID stand, UUID owner, MatchSession session,
+                          ItemStack primary, ItemStack secondary, boolean hasBomb) {
     }
+
+    private static final int SWAP_COOLDOWN_TICKS = 20;
 
     private final McGOPlugin plugin;
     private final NamespacedKey corpseKey;
+    private final NamespacedKey ownerKey;
+    private final NamespacedKey hasBombKey;
     private final Map<UUID, Corpse> corpses = new HashMap<>();
+    private final Map<String, Integer> cooldowns = new HashMap<>();
 
     public CorpseService(McGOPlugin plugin) {
         this.plugin = plugin;
         this.corpseKey = new NamespacedKey(plugin, "corpse");
+        this.ownerKey = new NamespacedKey(plugin, "corpse_owner");
+        this.hasBombKey = new NamespacedKey(plugin, "corpse_has_bomb");
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         MatchSession session = sessionOf(player);
-        if (session == null || !session.isDefuse()) {
+        if (session == null || !session.isDefuse() || session.phase() != MatchPhase.LIVE) {
             return;
         }
-        ItemFactory items = plugin.weaponService().items();
         ItemStack primary = player.getInventory().getItem(0);
         ItemStack secondary = player.getInventory().getItem(1);
-        boolean hasBomb = plugin.bombService().isBomb(player.getInventory().getItem(4));
+        boolean hasBomb = plugin.bombService() != null
+                && plugin.bombService().isBomb(player.getInventory().getItem(4));
         if (hasBomb) {
             player.getInventory().setItem(4, null);
         }
-        ItemStack head = head(player, primary, secondary, items);
-        ArmorStand stand = player.getWorld().spawn(player.getLocation(), ArmorStand.class, entity -> {
+        spawn(player.getUniqueId(), player.getLocation().add(0, 1.2, 0), session,
+                copy(primary), copy(secondary), hasBomb);
+    }
+
+    /**
+     * 爆破进行中主动退出/掉线：视为死亡并生成尸体（02 §7.1）。
+     * 携带者由 {@link #spawnBombCorpse} 单独处理，避免同一位置生成两个尸体。
+     */
+    public boolean spawnQuitCorpse(Player player, MatchSession session) {
+        if (player == null || session == null || !session.isDefuse()
+                || session.phase() != MatchPhase.LIVE
+                || session.isDead(player.getUniqueId())
+                || player.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return false;
+        }
+        if (plugin.bombService() != null
+                && plugin.bombService().isBomb(player.getInventory().getItem(4))) {
+            return false;
+        }
+        return spawn(player.getUniqueId(), player.getLocation().add(0, 1.2, 0), session,
+                copy(player.getInventory().getItem(0)),
+                copy(player.getInventory().getItem(1)), false) != null;
+    }
+
+    /** 携带者掉线时在其位置生成带包尸体；失败返回 false，由 BombService 回退转交。 */
+    public boolean spawnBombCorpse(Player player, Location location, MatchSession session) {
+        if (player == null || location == null || session == null || !session.isDefuse()) {
+            return false;
+        }
+        if (location.getWorld() == null) {
+            return false;
+        }
+        ItemStack primary = player.getInventory().getItem(0);
+        ItemStack secondary = player.getInventory().getItem(1);
+        return spawn(player.getUniqueId(), location.clone().add(0, 1.2, 0), session,
+                copy(primary), copy(secondary), true) != null;
+    }
+
+    private ArmorStand spawn(UUID owner, Location location, MatchSession session,
+                             ItemStack primary, ItemStack secondary, boolean hasBomb) {
+        if (location.getWorld() == null) {
+            return null;
+        }
+        ArmorStand stand = location.getWorld().spawn(location, ArmorStand.class, entity -> {
             entity.setInvisible(true);
             entity.setGravity(false);
             entity.setSmall(true);
             entity.setBasePlate(false);
-            entity.setInvulnerable(true);
-            entity.setHelmet(head);
+            // 不设 invulnerable：否则部分版本不会 fire EntityDamageByEntityEvent，左键换枪会失效。
+            // 伤害事件里统一 cancel，实体本身不会被玩家打掉。
+            entity.setInvulnerable(false);
+            entity.setSilent(true);
+            entity.setCanPickupItems(false);
+            entity.setHelmet(head(owner, primary, secondary));
             entity.getPersistentDataContainer().set(corpseKey, PersistentDataType.BYTE, (byte) 1);
+            entity.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, owner.toString());
+            entity.getPersistentDataContainer().set(hasBombKey, PersistentDataType.BYTE, (byte) (hasBomb ? 1 : 0));
         });
-        corpses.put(stand.getUniqueId(), new Corpse(stand.getUniqueId(), player.getUniqueId(),
-                copy(primary), copy(secondary), hasBomb));
+        corpses.put(stand.getUniqueId(), new Corpse(stand.getUniqueId(), owner, session,
+                primary, secondary, hasBomb));
+        return stand;
     }
 
     @EventHandler
@@ -81,52 +144,97 @@ public final class CorpseService implements Listener {
         }
         Corpse corpse = corpses.get(stand.getUniqueId());
         MatchSession session = sessionOf(player);
-        if (corpse == null || session == null) {
+        if (corpse == null || session == null || corpse.session() != session) {
             return;
         }
-        ItemFactory items = plugin.weaponService().items();
+        String cooldownKey = player.getUniqueId() + ":" + stand.getUniqueId();
+        int now = Bukkit.getCurrentTick();
+        Integer last = cooldowns.get(cooldownKey);
+        if (last != null && now - last < SWAP_COOLDOWN_TICKS) {
+            return;
+        }
+        cooldowns.put(cooldownKey, now);
 
         if (corpse.hasBomb()) {
-            if (session.teamOf(player.getUniqueId()) == session.attackTeam()
-                    && plugin.bombService().isPlaceholder(player.getInventory().getItemInMainHand())) {
-                player.getInventory().setItemInMainHand(plugin.bombService().bombItem());
-                corpses.put(stand.getUniqueId(), new Corpse(corpse.stand(), corpse.owner(),
-                        corpse.primary(), corpse.secondary(), false));
-                player.sendMessage(Component.text("已从尸体换出炸弹。", NamedTextColor.RED));
-            } else {
-                player.sendMessage(Component.text("需要手持占位符，且仅进攻方可换包。", NamedTextColor.RED));
-            }
+            handleBombSwap(player, stand, corpse, session);
             return;
         }
+        handleWeaponSwap(player, stand, corpse);
+    }
 
-        if (corpse.primary() == null && corpse.secondary() == null) {
+    private void handleBombSwap(Player player, ArmorStand stand, Corpse corpse, MatchSession session) {
+        if (session.teamOf(player.getUniqueId()) != session.attackTeam()) {
+            player.sendMessage(Component.text("防守方不能拾取炸弹。", NamedTextColor.RED));
             return;
         }
-        ItemStack mine = player.getInventory().getItem(0);
-        ItemStack theirs = corpse.primary() != null ? corpse.primary() : corpse.secondary();
-        if (!items.isWeapon(theirs)) {
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (plugin.bombService().isBomb(held)) {
+            player.sendMessage(Component.text("不能把炸弹放回尸体。", NamedTextColor.RED));
             return;
         }
-        player.getInventory().setItem(0, theirs);
-        ItemStack newCorpsePrimary = items.isWeapon(mine) ? mine : null;
-        corpses.put(stand.getUniqueId(), new Corpse(corpse.stand(), corpse.owner(),
-                newCorpsePrimary, null, false));
-        stand.setHelmet(head(Bukkit.getPlayer(corpse.owner()), newCorpsePrimary, null, items));
+        if (!plugin.bombService().isPlaceholder(held)) {
+            player.sendMessage(Component.text("需要手持占位符才能换包。", NamedTextColor.RED));
+            return;
+        }
+        player.getInventory().setItemInMainHand(plugin.bombService().bombItem());
+        corpses.put(corpse.stand(), new Corpse(corpse.stand(), corpse.owner(), corpse.session(),
+                corpse.primary(), corpse.secondary(), false));
+        stand.getPersistentDataContainer().set(hasBombKey, PersistentDataType.BYTE, (byte) 0);
+        player.sendMessage(Component.text("已从尸体换出炸弹。", NamedTextColor.RED));
+    }
+
+    private void handleWeaponSwap(Player player, ArmorStand stand, Corpse corpse) {
+        ItemStack held = player.getInventory().getItemInMainHand();
+        ItemFactory items = plugin.weaponService().items();
+        if (!items.isWeapon(held)) {
+            player.sendMessage(Component.text("小刀和投掷物不能交换。", NamedTextColor.RED));
+            return;
+        }
+        WeaponSpec spec = plugin.weapons() == null ? null : plugin.weapons().weapon(items.weaponId(held));
+        if (spec == null) {
+            return;
+        }
+        boolean pistol = "PISTOL".equalsIgnoreCase(spec.category());
+        int expectedSlot = pistol ? 1 : 0;
+        if (player.getInventory().getHeldItemSlot() != expectedSlot) {
+            player.sendMessage(Component.text(pistol ? "请手持 2 号槽的手枪再交换。" : "请手持 1 号槽的主武器再交换。",
+                    NamedTextColor.RED));
+            return;
+        }
+        ItemStack theirs = pistol ? corpse.secondary() : corpse.primary();
+        if (theirs == null || !items.isWeapon(theirs)) {
+            player.sendMessage(Component.text("该槽位没有武器。", NamedTextColor.RED));
+            return;
+        }
+        player.getInventory().setItem(expectedSlot, theirs);
+        ItemStack newPrimary = corpse.primary();
+        ItemStack newSecondary = corpse.secondary();
+        if (pistol) {
+            newSecondary = held;
+        } else {
+            newPrimary = held;
+        }
+        corpses.put(corpse.stand(), new Corpse(corpse.stand(), corpse.owner(), corpse.session(),
+                newPrimary, newSecondary, false));
+        stand.setHelmet(head(corpse.owner(), newPrimary, newSecondary));
         player.sendMessage(Component.text("已与尸体交换武器。", NamedTextColor.GREEN));
     }
 
-    private ItemStack head(Player owner, ItemStack primary, ItemStack secondary, ItemFactory items) {
+    private ItemStack head(UUID owner, ItemStack primary, ItemStack secondary) {
         ItemStack head = new ItemStack(Material.PLAYER_HEAD);
         SkullMeta meta = (SkullMeta) head.getItemMeta();
         if (owner != null) {
-            meta.setOwningPlayer(owner);
+            meta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
         }
+        ItemFactory items = plugin.weaponService().items();
         String name = "空手";
-        ItemStack source = items.isWeapon(primary) ? primary : (items.isWeapon(secondary) ? secondary : null);
+        ItemStack source = items.isWeapon(primary) ? primary
+                : (items.isWeapon(secondary) ? secondary : null);
         if (source != null) {
             var metaSource = source.getItemMeta();
-            name = metaSource.hasDisplayName() ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                    .plainText().serialize(metaSource.displayName()) : "武器";
+            name = metaSource.hasDisplayName()
+                    ? PlainTextComponentSerializer.plainText().serialize(metaSource.displayName())
+                    : "武器";
         }
         meta.displayName(Component.text(name, NamedTextColor.WHITE));
         head.setItemMeta(meta);
@@ -137,14 +245,42 @@ public final class CorpseService implements Listener {
         return stack == null ? null : stack.clone();
     }
 
-    public void cleanup() {
-        for (Corpse corpse : corpses.values()) {
-            var entity = Bukkit.getEntity(corpse.stand());
+    /** 清理本局尸体；{@code session == null} 表示全清。 */
+    public void cleanup(MatchSession session) {
+        Iterator<Map.Entry<UUID, Corpse>> iterator = corpses.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Corpse> entry = iterator.next();
+            if (session != null && entry.getValue().session() != session) {
+                continue;
+            }
+            var entity = Bukkit.getEntity(entry.getKey());
             if (entity != null) {
                 entity.remove();
             }
+            iterator.remove();
         }
-        corpses.clear();
+        cooldowns.clear();
+    }
+
+    /** 玩家退出/掉线时删除其尸体（02 §5.9）。 */
+    public void cleanupForOwner(UUID owner) {
+        Iterator<Map.Entry<UUID, Corpse>> iterator = corpses.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Corpse> entry = iterator.next();
+            if (!entry.getValue().owner().equals(owner)) {
+                continue;
+            }
+            var entity = Bukkit.getEntity(entry.getKey());
+            if (entity != null) {
+                entity.remove();
+            }
+            iterator.remove();
+        }
+        cooldowns.clear();
+    }
+
+    public int count() {
+        return corpses.size();
     }
 
     private MatchSession sessionOf(Player player) {

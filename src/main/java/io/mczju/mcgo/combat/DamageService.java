@@ -21,6 +21,8 @@ public final class DamageService {
         if (attacker != null && !attacker.equals(victim.getUniqueId())) {
             lastDamager.put(victim.getUniqueId(), attacker);
         }
+        // 04 §4.4：伤害四舍五入到 0.1。
+        damage = Math.round(damage * 10.0) / 10.0;
         double[] result = CombatMath.applyAbsorption(damage, victim.getAbsorptionAmount());
         double healthDamage = result[0];
         double absorptionLeft = result[1];

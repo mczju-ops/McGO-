@@ -33,7 +33,7 @@ public final class BuyMenu {
         if (session == null || plugin == null || plugin.weapons() == null) {
             return;
         }
-        if (session.phase() != MatchPhase.PREP) {
+        if (!session.canBuy()) {
             player.sendMessage(Component.text("只能在准备阶段购买。", NamedTextColor.RED));
             return;
         }
@@ -66,7 +66,7 @@ public final class BuyMenu {
             boolean defender = session.teamOf(player.getUniqueId()) != session.attackTeam();
             holder.offers().put(9, "defuse_kit");
             inventory.setItem(9, GuiItems.item(Material.SHEARS, "拆弹器", NamedTextColor.GREEN,
-                    "价格  300 金币（仅防守方）",
+                    priceLine(session, player, 300) + "（仅防守方）",
                     "拆弹 6s → 3s，本回合有效",
                     hasKit ? "已拥有（右键退款）" : (defender ? "左键购买" : "仅防守方可购买")));
             boolean armor1 = session.armorLevel(player.getUniqueId()) == 1;
@@ -74,10 +74,10 @@ public final class BuyMenu {
             holder.offers().put(10, "armor1");
             holder.offers().put(11, "armor2");
             inventory.setItem(10, GuiItems.item(Material.IRON_CHESTPLATE, "防弹衣 I", NamedTextColor.WHITE,
-                    "价格  600 金币", "吸收 II（+8）",
+                    priceLine(session, player, 600), "吸收 II（+8）",
                     armor1 ? "已拥有（右键退款）" : "左键购买"));
             inventory.setItem(11, GuiItems.item(Material.DIAMOND_CHESTPLATE, "防弹衣 II", NamedTextColor.WHITE,
-                    "价格  1200 金币", "吸收 III（+12）",
+                    priceLine(session, player, 1200), "吸收 III（+12）",
                     armor2 ? "已拥有（右键退款）" : "左键购买"));
             slot = 12;
         } else if (selected.equals("GRENADE")) {
@@ -98,7 +98,7 @@ public final class BuyMenu {
             boolean owned = owned(player, items, spec);
             Material icon = spec.isSpyglassScope() ? Material.SPYGLASS : Material.CROSSBOW;
             inventory.setItem(slot, GuiItems.item(icon, spec.name(), NamedTextColor.WHITE,
-                    "价格  " + spec.price() + " 金币",
+                    priceLine(session, player, spec.price()),
                     "伤害  " + trim(spec.damage()) + (spec.isShotgun() ? "（锥形）" : "  ·  爆头 ×" + trim(spec.headshotMultiplier())),
                     "弹匣  " + spec.magazine() + "  ·  射速 " + spec.fireInterval() + "t",
                     owned ? "已拥有（右键退款）" : "左键购买"));
@@ -120,6 +120,12 @@ public final class BuyMenu {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (session == null || plugin == null || plugin.weapons() == null) {
             player.closeInventory();
+            return;
+        }
+        // 退款/购买/装备都只允许在 PREP（含加时准备）；GUI 残留点击也拦。
+        if (!session.canBuy()) {
+            player.closeInventory();
+            player.sendMessage(Component.text("购买阶段已结束。", NamedTextColor.RED));
             return;
         }
         if (slot >= 0 && slot < CATEGORIES.length) {
@@ -173,7 +179,7 @@ public final class BuyMenu {
             return;
         }
 
-        if (session.phase() != MatchPhase.PREP) {
+        if (!session.canBuy()) {
             player.sendMessage(Component.text("只能在准备阶段购买。", NamedTextColor.RED));
             return;
         }
@@ -232,6 +238,12 @@ public final class BuyMenu {
         holder.offers().put(slot, "grenade_" + type.name());
         inventory.setItem(slot, GuiItems.item(Material.SNOWBALL, type.display, NamedTextColor.GOLD,
                 "价格  200 金币", "同种最多 2 颗", "左键购买"));
+    }
+
+    private static String priceLine(MatchSession session, Player player, int price) {
+        int money = session.moneyOf(player.getUniqueId());
+        return price <= money ? "价格  " + price + " 金币"
+                : "价格  " + price + " 金币（还差 " + (price - money) + "）";
     }
 
     private static void handleGrenade(Player player, McGOGame game, MatchSession session,

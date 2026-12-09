@@ -48,8 +48,13 @@ public final class DeathService implements Listener {
         }
 
         if (session.isDefuse()) {
-            // 爆破：死亡后不自动复活，等回合结束；先判是否全灭。
+            // 爆破：先判全灭，再立刻回等待区复活（02 §5.6：死亡自动复活在等待区）。
             session.onDefuseDeath(victim);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (victim.isOnline() && session.phase() != MatchPhase.ENDED) {
+                    victim.spigot().respawn();
+                }
+            }, 1L);
             return;
         }
 
@@ -69,6 +74,10 @@ public final class DeathService implements Listener {
         }
         MatchSession session = game.session();
         event.setRespawnLocation(session.respawnLocation(player));
+        if (!session.isDefuse()) {
+            // 死斗/TDM 复活后恢复可被命中；爆破的 dead 要留到下一回合准备。
+            session.clearDead(player.getUniqueId());
+        }
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
                 session.prepareRespawn(player);

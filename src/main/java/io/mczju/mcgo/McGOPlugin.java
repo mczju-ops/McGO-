@@ -87,6 +87,7 @@ public final class McGOPlugin extends JavaPlugin {
             this.weaponCatalog = new WeaponCatalog(this);
             this.weaponService = new WeaponService(this, weaponCatalog, new ItemFactory(this));
             this.armorService = new ArmorService(this);
+            getServer().getPluginManager().registerEvents(armorService, this);
             this.bombService = new BombService(this);
             getServer().getPluginManager().registerEvents(bombService, this);
             this.corpseService = new CorpseService(this);
@@ -125,15 +126,41 @@ public final class McGOPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // onDisable 期间 isEnabled() 已经是 false，这里不能再用它做守卫；
-        // 只做"保存数据"这种安全动作，清场放在对局回调里。
+        // onDisable 期间 isEnabled() 已经是 false；这里只做不依赖调度器的清场与保存。
+        // 先让 MGC 走 McGO 的 abort 回调（会调用 session.stop()），再做兜底清理。
+        try {
+            for (AbstractGame game : new java.util.ArrayList<>(MCZJUGameCore.getGameManager().getAllGames())) {
+                if (game instanceof McGOGame) {
+                    MCZJUGameCore.getGameManager().forceAbortGame(game);
+                }
+            }
+        } catch (Throwable t) {
+            getLogger().warning("关服中止 McGO 对局失败：" + t);
+        }
         if (weaponService != null) {
             for (Player player : getServer().getOnlinePlayers()) {
                 weaponService.removeMcgoItems(player);
+                if (grenadeService != null) {
+                    grenadeService.removeItems(player);
+                }
                 if (armorService != null) {
                     armorService.remove(player);
                 }
             }
+        }
+        // 兜底：即使某个对局没走到 abort，也按 UUID 账单清掉本插件的实体。
+        try {
+            if (bombService != null) {
+                bombService.cleanup(null);
+            }
+            if (corpseService != null) {
+                corpseService.cleanup(null);
+            }
+            if (grenadeService != null) {
+                grenadeService.cleanup(null);
+            }
+        } catch (Throwable t) {
+            getLogger().warning("关服清理 McGO 实体失败：" + t);
         }
         try {
             MCZJUGameCore.getPlayerDataManager().saveAllPlayerData();

@@ -4,6 +4,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.combat.CombatMath;
 import io.mczju.mcgo.combat.DamageService;
+import io.mczju.mcgo.game.MatchPhase;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.TeamColor;
@@ -34,6 +35,8 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import io.papermc.paper.math.Angle;
+import org.bukkit.GameMode;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -100,6 +103,11 @@ public final class WeaponService implements Listener {
         if (spec == null) {
             return;
         }
+        if (!canShoot(player)) {
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            return;
+        }
         Action action = event.getAction();
         if (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK) {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
@@ -145,7 +153,7 @@ public final class WeaponService implements Listener {
             return;
         }
         WeaponSpec spec = spec(stack);
-        if (spec != null && spec.isSpyglassScope()) {
+        if (spec != null && spec.isSpyglassScope() && canShoot(player)) {
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
             if (event.getTicksHeldFor() < 10) {
                 return;
@@ -195,13 +203,15 @@ public final class WeaponService implements Listener {
                 || !items.isKnife(attacker.getInventory().getItemInMainHand())) {
             return;
         }
-        if (event.getEntity() instanceof LivingEntity victim) {
-            if (!canDamage(attacker, victim)) {
-                event.setCancelled(true);
-                return;
-            }
-            event.setDamage(10.0);
+        if (!canShoot(attacker)) {
+            event.setCancelled(true);
+            return;
         }
+        if (!(event.getEntity() instanceof Player victim) || !canDamage(attacker, victim)) {
+            event.setCancelled(true);
+            return;
+        }
+        event.setDamage(10.0);
     }
 
     @EventHandler
@@ -217,7 +227,7 @@ public final class WeaponService implements Listener {
 
     private void startAuto(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
-        if (autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
+        if (!canShoot(player) || autoTasks.containsKey(uuid) || reloadTasks.containsKey(uuid)) {
             return;
         }
         if (items.ammo(stack) <= 0) {
@@ -269,7 +279,7 @@ public final class WeaponService implements Listener {
     }
     private void tryFire(Player player, ItemStack stack, WeaponSpec spec) {
         UUID uuid = player.getUniqueId();
-        if (reloadTasks.containsKey(uuid)) {
+        if (!canShoot(player) || reloadTasks.containsKey(uuid)) {
             return;
         }
         if (bursting.contains(uuid)) {
@@ -313,6 +323,9 @@ public final class WeaponService implements Listener {
     }
 
     private void fireOnce(Player player, ItemStack stack, WeaponSpec spec) {
+        if (!canShoot(player)) {
+            return;
+        }
         int ammo = items.ammo(stack);
         if (ammo <= 0) {
             playEmpty(player);
@@ -370,6 +383,12 @@ public final class WeaponService implements Listener {
         }
     }
 
+    /** 死亡/回合结束/退出时复位连发、换弹、开镜状态（04 §8：强制收镜）。 */
+    public void resetCombatState(Player player) {
+        cleanup(player);
+        player.clearActiveItem();
+    }
+
     /** 只删自己 PDC 标记的枪/刀，不碰 MGC 大厅物品。 */
     public void removeMcgoItems(Player player) {
         var inventory = player.getInventory();
@@ -414,21 +433,25 @@ public final class WeaponService implements Listener {
     // ------------------------------------------------------------------
 
     private void shoot(Player player, WeaponSpec spec) {
+        MatchSession session = sessionOf(player);
+        if (session == null) {
+            return;
+        }
         Location eye = player.getEyeLocation();
         Vector direction = eye.getDirection().normalize();
         double range = Math.min(catalog.maxRange(), spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
 
         if (spec.isShotgun()) {
-            shootCone(player, eye, direction, spec, range);
+            shootCone(player, session, eye, direction, spec, range);
             return;
         }
 
-        playFireSound(eye, spec);
+        playFireSound(session, eye, spec);
         RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
                 eye, direction, range, FluidCollisionMode.NEVER, true);
         RayTraceResult entityHit = player.getWorld().rayTraceEntities(
                 eye, direction, range, 0.35,
-                entity -> entity instanceof LivingEntity && !entity.equals(player) && !entity.isDead());
+                entity -> entity instanceof Player target && canDamage(player, target));
 
         double blockDistance = blockHit == null ? Double.MAX_VALUE
                 : eye.toVector().distance(blockHit.getHitPosition());
@@ -437,70 +460,88 @@ public final class WeaponService implements Listener {
 
         if (entityHit != null && entityDistance <= blockDistance) {
             Entity entity = entityHit.getHitEntity();
-            if (entity instanceof LivingEntity living && canDamage(player, living)) {
+            if (entity instanceof Player target && canDamage(player, target)) {
                 double distance = entityDistance;
-                boolean headshot = isHeadshot(living, entityHit.getHitPosition());
+                boolean headshot = isHeadshot(target, entityHit.getHitPosition())
+                        && spec.headshotMultiplier() != 1.0;
                 double damage = CombatMath.damage(spec.damage(),
                         falloff(spec, distance), spec.headshotMultiplier(), headshot);
-                damageService.apply(living, damage, player.getUniqueId());
-                hitParticles(living, headshot, false);
-                hitSound(living, headshot);
-                tracer(eye, direction, distance);
+                damageService.apply(target, damage, player.getUniqueId());
+                if (headshot && target.getHealth() <= 0.0) {
+                    session.addHeadshot(player.getUniqueId());
+                }
+                hitParticles(session, target, headshot, false);
+                hitSound(session, target, headshot);
+                tracer(session, eye, direction, distance);
                 return;
             }
         }
 
         double visualDistance = blockHit == null ? range : blockDistance;
-        tracer(eye, direction, visualDistance);
+        tracer(session, eye, direction, visualDistance);
         if (blockHit != null && blockHit.getHitBlock() != null) {
-            player.getWorld().spawnParticle(Particle.BLOCK, blockHit.getHitPosition().toLocation(player.getWorld()),
-                    6, 0.15, 0.15, 0.15, blockHit.getHitBlock().getBlockData());
+            particleForMatch(session, blockHit.getHitPosition().toLocation(player.getWorld()),
+                    Particle.BLOCK, 6, 0.15, 0.15, 0.15, 0, blockHit.getHitBlock().getBlockData());
         }
     }
 
-    private void shootCone(Player player, Location eye, Vector direction, WeaponSpec spec, double range) {
-        playFireSound(eye, spec);
-        tracerCone(player, eye, direction, spec, range);
-        int hitCount = 0;
-        for (Entity entity : player.getWorld().getNearbyEntities(eye, range, range, range,
-                e -> e instanceof LivingEntity && !e.equals(player) && !e.isDead())) {
-            if (!(entity instanceof LivingEntity living) || !canDamage(player, living)) {
+    private void shootCone(Player player, MatchSession session, Location eye, Vector direction,
+                           WeaponSpec spec, double range) {
+        playFireSound(session, eye, spec);
+        tracerCone(session, player, eye, spec, range);
+        for (var ext : session.players()) {
+            Player target = ext.player();
+            if (target.getUniqueId().equals(player.getUniqueId()) || !canDamage(player, target)) {
                 continue;
             }
-            Vector target = living.getEyeLocation().toVector();
-            if (!CombatMath.inCone(eye.toVector(), direction, target, spec.coneAngle(), range)) {
+            Vector targetEye = target.getEyeLocation().toVector();
+            if (!CombatMath.inCone(eye.toVector(), direction, targetEye, spec.coneAngle(), range)) {
                 continue;
             }
-            double distance = eye.toVector().distance(target);
-            Vector toTarget = target.clone().subtract(eye.toVector()).normalize();
+            double distance = eye.toVector().distance(targetEye);
+            Vector toTarget = targetEye.clone().subtract(eye.toVector()).normalize();
             RayTraceResult wall = player.getWorld().rayTraceBlocks(
-                    eye, toTarget, distance - 0.3, FluidCollisionMode.NEVER, true);
+                    eye, toTarget, Math.max(0.1, distance - 0.3), FluidCollisionMode.NEVER, true);
             if (wall != null) {
                 continue;
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
-            damageService.apply(living, damage, player.getUniqueId());
-            hitParticles(living, false, true);
-            if (hitCount == 0) {
-                hitSound(living, false);
-            }
-            tracer(eye, toTarget, distance);
-            hitCount++;
+            damageService.apply(target, damage, player.getUniqueId());
+            hitParticles(session, target, false, true);
+            hitSound(session, target, false);
         }
     }
 
+    /**
+     * 只允许命中“同一局、存活、非观战”的玩家。
+     * 爆破开友伤；TDM 过滤队友；FFA 所有人互为敌人。
+     */
     private boolean canDamage(Player attacker, LivingEntity victim) {
         if (!(victim instanceof Player target)) {
-            return true;
+            return false;
         }
-        AbstractGameHolder holder = new AbstractGameHolder(attacker);
-        MatchSession session = holder.session();
-        if (session == null || session.isFfa() || session.isDefuse()) {
+        MatchSession session = sessionOf(attacker);
+        if (session == null || sessionOf(target) != session) {
+            return false;
+        }
+        if (session.isDead(target.getUniqueId()) || target.getGameMode() == GameMode.SPECTATOR) {
+            return false;
+        }
+        if (session.isDefuse()) {
             return true;
         }
         TeamColor a = session.teamOf(attacker.getUniqueId());
         TeamColor b = session.teamOf(target.getUniqueId());
         return a == null || b == null || a != b;
+    }
+
+    private boolean canShoot(Player player) {
+        if (player.getGameMode() == GameMode.SPECTATOR) {
+            return false;
+        }
+        MatchSession session = sessionOf(player);
+        return session != null && session.phase() == MatchPhase.LIVE
+                && !session.isDead(player.getUniqueId());
     }
 
     private boolean isHeadshot(LivingEntity entity, Vector hit) {
@@ -514,75 +555,132 @@ public final class WeaponService implements Listener {
         return profile == null ? 1.0 : profile.multiplier(distance);
     }
 
-    private void tracer(Location eye, Vector direction, double distance) {
+    private java.util.List<Player> sessionPlayers(MatchSession session) {
+        java.util.List<Player> result = new java.util.ArrayList<>();
+        if (session == null) {
+            return result;
+        }
+        for (var ext : session.players()) {
+            result.add(ext.player());
+        }
+        return result;
+    }
+
+    private void tracer(MatchSession session, Location eye, Vector direction, double distance) {
         Location start = eye.clone()
                 .add(direction.clone().multiply(0.25))
                 .add(0, -0.18, 0);
+        java.util.List<Player> viewers = sessionPlayers(session);
         for (double step = 1.0; step < distance; step += 2.0) {
             Location point = start.clone().add(direction.clone().multiply(step));
-            point.getWorld().spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+            for (Player viewer : viewers) {
+                if (viewer.getWorld() == point.getWorld()
+                        && viewer.getLocation().distanceSquared(point) <= 32 * 32) {
+                    viewer.spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+                }
+            }
         }
     }
 
-    private void hitParticles(LivingEntity entity, boolean headshot, boolean shotgun) {
+    private void hitParticles(MatchSession session, LivingEntity entity, boolean headshot, boolean shotgun) {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
         if (shotgun) {
-            entity.getWorld().spawnParticle(Particle.DUST, location, 12, 0.3, 0.3, 0.3,
+            particleForMatch(session, location, Particle.DUST, 12, 0.3, 0.3, 0.3, 0,
                     new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
         } else {
-            entity.getWorld().spawnParticle(Particle.BLOCK, location, 8, 0.2, 0.2, 0.2,
+            particleForMatch(session, location, Particle.BLOCK, 8, 0.2, 0.2, 0.2, 0,
                     Material.IRON_BLOCK.createBlockData());
         }
         if (headshot) {
-            entity.getWorld().spawnParticle(Particle.RAID_OMEN,
-                    entity.getEyeLocation(), 12, 0.2, 0.2, 0.2, 0);
+            particleForMatch(session, entity.getEyeLocation(), Particle.RAID_OMEN,
+                    12, 0.2, 0.2, 0.2, 0, null);
+        }
+    }
+
+    private void particleForMatch(MatchSession session, Location location, Particle particle,
+                                  int count, double ox, double oy, double oz, double speed, Object data) {
+        for (Player viewer : sessionPlayers(session)) {
+            if (viewer.getWorld() != location.getWorld()
+                    || viewer.getLocation().distanceSquared(location) > 48 * 48) {
+                continue;
+            }
+            if (data == null) {
+                viewer.spawnParticle(particle, location, count, ox, oy, oz, speed);
+            } else {
+                viewer.spawnParticle(particle, location, count, ox, oy, oz, speed, data);
+            }
         }
     }
 
     /** 按设计文档 05 §6.1：手枪/冲锋枪烈焰人，霰弹末影龙，步枪/机枪/狙爆炸。 */
-    private void playFireSound(Location location, WeaponSpec spec) {
+    private void playFireSound(MatchSession session, Location location, WeaponSpec spec) {
         Sound sound = switch (spec.category().toUpperCase()) {
             case "PISTOL", "SMG" -> Sound.ENTITY_BLAZE_HURT;
             case "SHOTGUN" -> Sound.ENTITY_ENDER_DRAGON_HURT;
             default -> Sound.ENTITY_GENERIC_EXPLODE;
         };
         float volume = spec.suppressed() ? 0.5f : 1.0f;
-        location.getWorld().playSound(location, sound, volume, 1.0f);
+        soundForMatch(session, location, sound, volume, 1.0f);
     }
 
     /** 命中：非爆头 breeze.jump；爆头再叠加 arrow.hit_player。 */
-    private void hitSound(LivingEntity victim, boolean headshot) {
+    private void hitSound(MatchSession session, LivingEntity victim, boolean headshot) {
         Location location = victim.getLocation();
         // 命中基础音：玩家重击 + breeze.jump 叠加；爆头再叠 arrow.hit_player。
-        location.getWorld().playSound(location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
-        location.getWorld().playSound(location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+        soundForMatch(session, location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+        soundForMatch(session, location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
         if (headshot) {
-            location.getWorld().playSound(location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
+            soundForMatch(session, location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
         }
     }
 
-    /** 把 60° 锥体铺满龙息粒子（不是只画一条中心线）。 */
-    private void tracerCone(Player player, Location eye, Vector direction, WeaponSpec spec, double range) {
+    private void soundForMatch(MatchSession session, Location location, Sound sound,
+                               float volume, float pitch) {
+        for (Player viewer : sessionPlayers(session)) {
+            if (viewer.getWorld() == location.getWorld()
+                    && viewer.getLocation().distanceSquared(location) <= 48 * 48) {
+                viewer.playSound(location, sound, volume, pitch);
+            }
+        }
+    }
+
+    /** 把 60° 锥体铺满紫色烟花粒子（只发给本局玩家）。 */
+    private void tracerCone(MatchSession session, Player player, Location eye, WeaponSpec spec, double range) {
         java.util.Random random = new java.util.Random();
         float baseYaw = player.getLocation().getYaw();
         float basePitch = player.getLocation().getPitch();
         double half = spec.coneAngle() / 2.0;
-        for (int i = 0; i < 90; i++) {
+        java.util.List<Location> points = new java.util.ArrayList<>();
+        for (int i = 0; i < 60; i++) {
             float yaw = baseYaw + (float) ((random.nextDouble() * 2 - 1) * half);
             float pitch = basePitch + (float) ((random.nextDouble() * 2 - 1) * (half * 0.6));
             Vector directionAt = new Location(player.getWorld(), 0, 0, 0, yaw, pitch).getDirection();
             double distance = 0.6 + random.nextDouble() * Math.max(0.1, range - 0.6);
-            Location point = eye.clone().add(directionAt.multiply(distance));
-            player.getWorld().spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
-                    new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+            points.add(eye.clone().add(directionAt.multiply(distance)));
+        }
+        for (Player viewer : sessionPlayers(session)) {
+            if (viewer.getWorld() != eye.getWorld()
+                    || viewer.getLocation().distanceSquared(eye) > 32 * 32) {
+                continue;
+            }
+            for (Location point : points) {
+                viewer.spawnParticle(Particle.DUST, point, 1, 0, 0, 0,
+                        new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+            }
         }
     }
 
     private void recoil(Player player, WeaponSpec spec) {
-        float kick = spec.isSniper() ? 1.6f : spec.isShotgun() ? 1.2f : 0.6f;
-        Location location = player.getLocation();
-        player.setRotation(location.getYaw() + (float) (Math.random() * 0.4 - 0.2),
-                Math.max(-90f, location.getPitch() - kick));
+        // 10 说高射速武器关闭视觉后坐力，只保留弹道；这里先不做弹道偏移。
+        if (spec.fireInterval() <= 2) {
+            return;
+        }
+        float kick = spec.isSniper() ? 1.2f : spec.isShotgun() ? 1.2f
+                : spec.category().equalsIgnoreCase("RIFLE") ? 0.6f
+                : spec.category().equalsIgnoreCase("LMG") ? 0.4f : 0.3f;
+        float yaw = (float) (Math.random() * 0.6 - 0.3);
+        // 04 §7.3：只能用相对角度，绝不能传绝对 yaw/pitch。
+        player.setRotation(Angle.relative(yaw), Angle.relative(-kick));
     }
 
     private void playEmpty(Player player) {
@@ -594,11 +692,8 @@ public final class WeaponService implements Listener {
         return id == null ? null : catalog.weapon(id);
     }
 
-    /** 小工具：从玩家取当前 McGO 对局会话。 */
-    private record AbstractGameHolder(Player player) {
-        MatchSession session() {
-            var game = new PlayerExt(player).getGame();
-            return game instanceof McGOGame mcgo ? mcgo.session() : null;
-        }
+    private MatchSession sessionOf(Player player) {
+        var game = new PlayerExt(player).getGame();
+        return game instanceof McGOGame mcgo ? mcgo.session() : null;
     }
 } 

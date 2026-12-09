@@ -6,6 +6,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
@@ -14,9 +17,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * 爆破队伍皮革甲：颜色区分红/蓝，护甲值用 ARMOR 负修饰符抵消为 0。
- * 只由 McGO 发放和清理，不碰玩家原有装备。
+ * 只由 McGO 发放和清理，不碰玩家原有装备；队甲不可脱下/替换。
  */
-public final class ArmorService {
+public final class ArmorService implements Listener {
 
     private final NamespacedKey key;
     private final java.util.Map<java.util.UUID, ItemStack[]> originals = new java.util.HashMap<>();
@@ -53,6 +56,24 @@ public final class ArmorService {
     public boolean isTeamArmor(ItemStack stack) {
         return stack != null && stack.hasItemMeta()
                 && stack.getItemMeta().getPersistentDataContainer().has(key, PersistentDataType.BYTE);
+    }
+
+    /** 只锁“队甲”本身，别的装备/别的插件 GUI 一律放行。 */
+    @EventHandler
+    public void onArmorClick(InventoryClickEvent event) {
+        if (isTeamArmor(event.getCurrentItem()) || isTeamArmor(event.getCursor())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onArmorDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        for (ItemStack stack : event.getNewItems().values()) {
+            if (isTeamArmor(stack)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
     }
 
     public void remove(Player player) {

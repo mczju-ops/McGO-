@@ -19,7 +19,9 @@ public final class McgoWaitStrategy extends DefaultGameWaitStrategy {
     private final McGOGame mcgoGame;
 
     public McgoWaitStrategy(McGOGame game) {
-        super(game, 20, 1);
+        // FFA 由下面的“第一人进房直接 startGame()”绕过 tryStart，所以 min=2 不影响 FFA；
+        // TDM/爆破至少 1v1（02 §1、03 §3.4）。
+        super(game, 20, 2);
         this.mcgoGame = game;
     }
 

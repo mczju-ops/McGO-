@@ -63,6 +63,7 @@ public final class WeaponCatalog {
             if (w == null) {
                 continue;
             }
+            requireFields(id, w);
             WeaponSpec spec = new WeaponSpec(
                     id,
                     w.getString("name", id),
@@ -89,6 +90,12 @@ public final class WeaponCatalog {
             if (spec.damage() <= 0) {
                 throw new IllegalStateException("武器 " + id + " 的 damage 必须 > 0");
             }
+            if (spec.isShotgun() && (spec.coneAngle() <= 0 || spec.coneRange() <= 0)) {
+                throw new IllegalStateException("霰弹 " + id + " 的 cone-angle-degrees/cone-range 必须 > 0");
+            }
+            if (spec.isBurst() && spec.burstCount() <= 0) {
+                throw new IllegalStateException("连发武器 " + id + " 缺少 burst-count");
+            }
             if (!loadedFalloffs.containsKey(spec.rangePreset().toLowerCase(Locale.ROOT))) {
                 throw new IllegalStateException("武器 " + id + " 引用了不存在的 falloff: " + spec.rangePreset());
             }
@@ -102,6 +109,17 @@ public final class WeaponCatalog {
         this.weapons.putAll(loadedWeapons);
         this.falloffs.clear();
         this.falloffs.putAll(loadedFalloffs);
+    }
+
+    /** AGENTS §5 / 05 §2：必填字段缺失时启动期直接报错，不静默用默认值。 */
+    private void requireFields(String id, ConfigurationSection section) {
+        for (String key : java.util.List.of("name", "category", "price", "damage", "headshot",
+                "magazine", "reload", "reload-mode", "move-speed", "switch-ticks", "fire-interval",
+                "fire-mode", "suppressed", "range-preset", "hit-shape", "scope")) {
+            if (!section.contains(key)) {
+                throw new IllegalStateException("武器 " + id + " 缺少必填字段: " + key);
+            }
+        }
     }
 
     private File copyIfMissing(JavaPlugin plugin, String resourcePath) {

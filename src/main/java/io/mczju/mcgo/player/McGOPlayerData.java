@@ -27,6 +27,8 @@ public final class McGOPlayerData extends JsonPlayerData {
     /** FFA 每日击杀榜用；dailyDate 形如 2026-12-08。 */
     public int dailyKills;
     public String dailyDate = "";
+    /** 保留字段（v1 不做每日首胜，M5 若启用再用）。 */
+    public String dailyFirstWin = "";
 
     public List<String> ownedTrails = new ArrayList<>();
     public List<String> ownedHitEffects = new ArrayList<>();
@@ -39,6 +41,10 @@ public final class McGOPlayerData extends JsonPlayerData {
     public boolean shakeEnabled = true;
     public boolean hitParticlesEnabled = true;
     public boolean trailParticlesEnabled = true;
+    public boolean damageNumbersEnabled = true;
+
+    /** 档案版本；只增不改，供将来迁移。 */
+    public int dataVersion = 1;
 
     /** 所有写操作的统一入口：确保落盘。 */
     public void touch() {

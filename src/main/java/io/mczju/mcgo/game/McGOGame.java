@@ -95,11 +95,11 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
     @Override
     protected void onGameAbort() {
         McGOPlugin plugin = McGOPlugin.getInstance();
-        // 关服时 MGC 可能在 McGO 已 disabled 之后回调；此时不要碰调度器/配置。
-        if (plugin == null || !plugin.isEnabled()) {
-            return;
+        // 关服时 MGC 可能在 McGO 已 disabled 之后回调；这里只做不依赖调度器的清理，
+        // 不要因为 isEnabled()=false 就跳过清场（否则实体/状态会残留到重启）。
+        if (plugin != null && plugin.isEnabled()) {
+            plugin.getLogger().info("McGO 对局中止：房间=" + roomName());
         }
-        plugin.getLogger().info("McGO 对局中止：房间=" + roomName());
         if (session != null) {
             session.stop();
             session = null;
