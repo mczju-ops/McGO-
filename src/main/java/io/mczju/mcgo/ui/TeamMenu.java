@@ -94,6 +94,8 @@ public final class TeamMenu {
         // 每队最多显示 10 人；未分队不占队伍席位。
         ordered.addAll(red.subList(0, Math.min(10, red.size())));
         ordered.addAll(blue.subList(0, Math.min(10, blue.size())));
+        // FFA/未分队玩家也显示，最多补满 20 个头像位。
+        ordered.addAll(other.subList(0, Math.min(20 - ordered.size(), other.size())));
 
         for (int i = 0; i < ordered.size() && i < 20; i++) {
             PlayerExt ext = ordered.get(i);
