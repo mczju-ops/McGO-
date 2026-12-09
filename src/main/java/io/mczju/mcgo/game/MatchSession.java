@@ -73,7 +73,10 @@ public final class MatchSession {
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
     private final Map<UUID, PlayerSnapshot> snapshots = new HashMap<>();
+    /** FFA 在线计费锚点（tick）；每满 3 分钟发一次。 */
+    private final Map<UUID, Long> ffaAnchor = new HashMap<>();
     private final Random random = new Random();
+    private BukkitTask ffaRewardTask;
 
     private MatchPhase phase = MatchPhase.WAITING;
     private UUID owner;
@@ -410,6 +413,16 @@ public final class MatchSession {
         }
         if (isTdm()) {
             roundDeadlineTick = Bukkit.getCurrentTick() + TDM_SECONDS * 20L;
+        }
+        if (isFfa()) {
+            long now = Bukkit.getCurrentTick();
+            for (PlayerExt player : players()) {
+                ffaAnchor.putIfAbsent(player.getUniqueId(), now);
+            }
+            if (ffaRewardTask == null) {
+                ffaRewardTask = Bukkit.getScheduler().runTaskTimer(McGOPlugin.getInstance(),
+                        this::rewardFfaOnline, 20L, 20L);
+            }
         }
         updateSidebar();
         if (isTdm() && matchEndTask == null) {
@@ -768,6 +781,7 @@ public final class MatchSession {
     }
 
     private void finishMatchStats(TeamColor winner) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt player : players()) {
             TeamColor team = teams.get(player.getUniqueId());
             if (team == null) {
@@ -775,12 +789,63 @@ public final class MatchSession {
             }
             McGOPlayerData data = dataOf(player.getUniqueId());
             if (data != null) {
+                // 先补 M5 初始币，再累加场次；否则首局会被 matches != 0 挡住初始 5000。
+                data.ensureDefaults();
                 data.matches++;
                 if (team == winner) {
                     data.wins++;
                 }
                 data.touch();
             }
+            if (plugin != null && plugin.goCoins() != null) {
+                plugin.goCoins().rewardMatch(player.getUniqueId(), killsOf(player.getUniqueId()),
+                        team == winner, (isTdm() ? "TDM" : "爆破") + (team == winner ? "胜利" : "完成"));
+                plugin.goCoins().save(player.getUniqueId());
+            }
+        }
+    }
+
+    private void rewardFfaOnline() {
+        if (!isFfa() || phase == MatchPhase.ENDED) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.goCoins() == null) {
+            return;
+        }
+        long now = Bukkit.getCurrentTick();
+        for (PlayerExt player : players()) {
+            Long anchor = ffaAnchor.putIfAbsent(player.getUniqueId(), now);
+            if (anchor == null) {
+                continue;
+            }
+            long minutes = (now - anchor) / (3L * 60L * 20L);
+            if (minutes <= 0) {
+                continue;
+            }
+            long amount = plugin.goCoins().rewardFfa(player.getUniqueId(), minutes, "FFA在线");
+            if (amount > 0) {
+                ffaAnchor.put(player.getUniqueId(), anchor + minutes * 3L * 60L * 20L);
+            }
+        }
+    }
+
+    private void rewardFfaOnLeave(UUID uuid) {
+        if (!isFfa()) {
+            return;
+        }
+        Long anchor = ffaAnchor.remove(uuid);
+        if (anchor == null) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.goCoins() == null) {
+            return;
+        }
+        long minutes = (Bukkit.getCurrentTick() - anchor) / (3L * 60L * 20L);
+        if (minutes > 0) {
+            plugin.goCoins().rewardFfa(uuid, minutes, "FFA离开补发");
+            plugin.goCoins().save(uuid);
         }
     }
 
@@ -795,6 +860,16 @@ public final class MatchSession {
 
     public void stop() {
         phase = MatchPhase.ENDED;
+        if (isFfa()) {
+            for (PlayerExt player : players()) {
+                rewardFfaOnLeave(player.getUniqueId());
+            }
+            ffaAnchor.clear();
+        }
+        if (ffaRewardTask != null) {
+            ffaRewardTask.cancel();
+            ffaRewardTask = null;
+        }
         if (countdownTask != null) {
             countdownTask.cancel();
             countdownTask = null;
@@ -941,6 +1016,9 @@ public final class MatchSession {
         if (phase != MatchPhase.WAITING) {
             applyMatchEffects(bukkitPlayer);
         }
+        if (isFfa() && phase == MatchPhase.LIVE) {
+            ffaAnchor.putIfAbsent(player.getUniqueId(), (long) Bukkit.getCurrentTick());
+        }
         if (phase == MatchPhase.LIVE) {
             Location spawn = respawnLocation(bukkitPlayer);
             if (spawn != null) {
@@ -969,6 +1047,7 @@ public final class MatchSession {
         if (!left.add(uuid)) {
             return;
         }
+        rewardFfaOnLeave(uuid);
         restoreSnapshot(player.player());
         List<PlayerExt> remaining = players().stream()
                 .filter(p -> !p.getUniqueId().equals(uuid))
@@ -1514,12 +1593,22 @@ public final class MatchSession {
         if (sidebars.isEmpty()) {
             return;
         }
+        long nowTick = Bukkit.getCurrentTick();
         for (PlayerExt player : players()) {
             Sidebar personal = sidebars.get(player.getUniqueId());
             if (personal == null) {
                 continue;
             }
             UUID uuid = player.getUniqueId();
+            if (phase == MatchPhase.LIVE && nowTick % 20 == 0
+                    && player.player().getHealth() <= 6.0
+                    && McGOPlugin.getInstance() != null
+                    && McGOPlugin.getInstance().shopService() != null) {
+                McGOPlayerData d = McGOPlugin.getInstance().shopService().data(player.player());
+                if (d != null && d.lowHealthWarning) {
+                    player.player().sendActionBar(Component.text("生命值低！", NamedTextColor.RED));
+                }
+            }
             List<Component> lines = buildSidebarLines(uuid);
             List<Component> previous = sidebarLines.put(uuid, lines);
             if (!lines.equals(previous)) {

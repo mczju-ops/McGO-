@@ -4,10 +4,13 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.combat.CombatMath;
 import io.mczju.mcgo.combat.DamageService;
+import io.mczju.mcgo.economy.ShopCatalog;
+import io.mczju.mcgo.economy.ShopService;
 import io.mczju.mcgo.game.MatchPhase;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.TeamColor;
+import io.mczju.mcgo.player.McGOPlayerData;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -475,15 +478,15 @@ public final class WeaponService implements Listener {
                 if (headshot && target.getHealth() <= 0.0) {
                     session.addHeadshot(player.getUniqueId());
                 }
-                hitParticles(session, target, headshot, false);
+                hitParticles(session, player, target, headshot, false);
                 hitSound(session, target, headshot);
-                tracer(session, eye, direction, distance);
+                tracer(session, player, eye, direction, distance);
                 return;
             }
         }
 
         double visualDistance = blockHit == null ? range : blockDistance;
-        tracer(session, eye, direction, visualDistance);
+        tracer(session, player, eye, direction, visualDistance);
         if (blockHit != null && blockHit.getHitBlock() != null) {
             particleForMatch(session, blockHit.getHitPosition().toLocation(player.getWorld()),
                     Particle.BLOCK, 6, 0.15, 0.15, 0.15, 0, blockHit.getHitBlock().getBlockData());
@@ -512,7 +515,7 @@ public final class WeaponService implements Listener {
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
             damageService.apply(target, damage, player.getUniqueId());
-            hitParticles(session, target, false, true);
+            hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
         }
     }
@@ -575,27 +578,54 @@ public final class WeaponService implements Listener {
         return result;
     }
 
-    private void tracer(MatchSession session, Location eye, Vector direction, double distance) {
+    private void tracer(MatchSession session, Player shooter, Location eye, Vector direction, double distance) {
+        ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
+        McGOPlayerData data = shop == null ? null : shop.data(shooter);
+        if (data != null && !data.trailParticlesEnabled) {
+            return;
+        }
+        ShopCatalog.ShopItem trail = shop == null ? null : shop.equippedTrail(data);
         Location start = eye.clone()
                 .add(direction.clone().multiply(0.25))
                 .add(0, -0.18, 0);
         java.util.List<Player> viewers = sessionPlayers(session);
+        int stepIndex = 0;
         for (double step = 1.0; step < distance; step += 2.0) {
             Location point = start.clone().add(direction.clone().multiply(step));
             for (Player viewer : viewers) {
                 if (viewer.getWorld() == point.getWorld()
                         && viewer.getLocation().distanceSquared(point) <= 32 * 32) {
-                    viewer.spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+                    if (shop != null && trail != null) {
+                        shop.spawnTrail(viewer, trail, point, stepIndex);
+                    } else {
+                        viewer.spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+                    }
                 }
             }
+            stepIndex++;
         }
     }
 
-    private void hitParticles(MatchSession session, LivingEntity entity, boolean headshot, boolean shotgun) {
+    private void hitParticles(MatchSession session, Player attacker, LivingEntity entity,
+                              boolean headshot, boolean shotgun) {
         Location location = entity.getLocation().add(0, entity.getHeight() * 0.5, 0);
+        ShopService shop = McGOPlugin.getInstance() == null ? null : McGOPlugin.getInstance().shopService();
+        McGOPlayerData data = shop == null ? null : shop.data(attacker);
+        boolean enabled = data == null || data.hitParticlesEnabled;
+        if (!enabled) {
+            return;
+        }
         if (shotgun) {
             particleForMatch(session, location, Particle.DUST, 12, 0.3, 0.3, 0.3, 0,
                     new Particle.DustOptions(org.bukkit.Color.fromRGB(180, 60, 255), 1.2f));
+        } else if (shop != null && data != null) {
+            ShopCatalog.ShopItem hit = shop.equippedHit(data);
+            for (Player viewer : sessionPlayers(session)) {
+                if (viewer.getWorld() == location.getWorld()
+                        && viewer.getLocation().distanceSquared(location) <= 48 * 48) {
+                    shop.spawnHit(viewer, hit, location);
+                }
+            }
         } else {
             particleForMatch(session, location, Particle.BLOCK, 8, 0.2, 0.2, 0.2, 0,
                     Material.IRON_BLOCK.createBlockData());
@@ -684,10 +714,16 @@ public final class WeaponService implements Listener {
         if (spec.fireInterval() <= 2) {
             return;
         }
-        float kick = spec.isSniper() ? 1.2f : spec.isShotgun() ? 1.2f
+        McGOPlayerData data = plugin.shopService() == null ? null
+                : plugin.shopService().data(player);
+        if (data != null && data.shakeLevel <= 0) {
+            return;
+        }
+        float multiplier = data != null && data.shakeLevel >= 2 ? 1.4f : 1.0f;
+        float kick = (spec.isSniper() ? 1.2f : spec.isShotgun() ? 1.2f
                 : spec.category().equalsIgnoreCase("RIFLE") ? 0.6f
-                : spec.category().equalsIgnoreCase("LMG") ? 0.4f : 0.3f;
-        float yaw = (float) (Math.random() * 0.6 - 0.3);
+                : spec.category().equalsIgnoreCase("LMG") ? 0.4f : 0.3f) * multiplier;
+        float yaw = (float) ((Math.random() * 0.6 - 0.3) * multiplier);
         // 04 §7.3：只能用相对角度，绝不能传绝对 yaw/pitch。
         player.setRotation(Angle.relative(yaw), Angle.relative(-kick));
     }

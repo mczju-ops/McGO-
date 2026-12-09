@@ -1,0 +1,376 @@
+# McGO 局外商店商品（唯一数据源）
+# 与 docs/design/07 §2.2、§3 同步。价格单位 Go 币；外观不影响任何数值。
+# category: TRAIL / HIT / KNIFE；tier: DEFAULT / RARE / EPIC / LEGENDARY
+# particle/particle2: 26.2 的 Particle 注册名；color/color2: #RRGGBB（仅 DUST 用）
+# material: HIT 的 BLOCK 数据、KNIFE 的物品材质
+
+meta:
+  data-version: 1
+
+items:
+
+  # ---------------- 子弹拖尾 ----------------
+  trail_default:
+    category: TRAIL
+    name: "箭矢拖尾"
+    tier: DEFAULT
+    price: 0
+    particle: CRIT
+    description: "玩家重击粒子，默认外观"
+
+  trail_firework_red:
+    category: TRAIL
+    name: "烟花·红"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FF5555"
+  trail_firework_orange:
+    category: TRAIL
+    name: "烟花·橙"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FFAA00"
+  trail_firework_yellow:
+    category: TRAIL
+    name: "烟花·黄"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FFFF55"
+  trail_firework_lime:
+    category: TRAIL
+    name: "烟花·黄绿"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#AAFF55"
+  trail_firework_green:
+    category: TRAIL
+    name: "烟花·绿"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#55FF55"
+  trail_firework_cyan:
+    category: TRAIL
+    name: "烟花·青"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#55FFFF"
+  trail_firework_light_blue:
+    category: TRAIL
+    name: "烟花·淡蓝"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#55AAFF"
+  trail_firework_blue:
+    category: TRAIL
+    name: "烟花·蓝"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#5555FF"
+  trail_firework_purple:
+    category: TRAIL
+    name: "烟花·紫"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#AA55FF"
+  trail_firework_magenta:
+    category: TRAIL
+    name: "烟花·品红"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FF55FF"
+  trail_firework_pink:
+    category: TRAIL
+    name: "烟花·粉"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FFAAFF"
+  trail_firework_white:
+    category: TRAIL
+    name: "烟花·白"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#FFFFFF"
+  trail_firework_gray:
+    category: TRAIL
+    name: "烟花·灰"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#AAAAAA"
+  trail_firework_dark_gray:
+    category: TRAIL
+    name: "烟花·深灰"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#555555"
+  trail_firework_black:
+    category: TRAIL
+    name: "烟花·黑"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#222222"
+  trail_firework_brown:
+    category: TRAIL
+    name: "烟花·棕"
+    tier: RARE
+    price: 1000
+    particle: DUST
+    color: "#AA5500"
+
+  trail_crystal:
+    category: TRAIL
+    name: "水晶"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#C060FF"
+    particle2: DUST
+    color2: "#F0C0FF"
+    description: "紫水晶碎屑"
+  trail_yellow_purple:
+    category: TRAIL
+    name: "黄+紫"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#FFFF55"
+    particle2: DUST
+    color2: "#AA55FF"
+  trail_yellowgreen_white:
+    category: TRAIL
+    name: "黄绿+白"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#AAFF55"
+    particle2: DUST
+    color2: "#FFFFFF"
+  trail_red_yellow:
+    category: TRAIL
+    name: "红+黄"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#FF5555"
+    particle2: DUST
+    color2: "#FFFF55"
+  trail_gray_white:
+    category: TRAIL
+    name: "灰+白"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#AAAAAA"
+    particle2: DUST
+    color2: "#FFFFFF"
+  trail_pink_lightblue:
+    category: TRAIL
+    name: "粉+淡蓝"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#FFAAFF"
+    particle2: DUST
+    color2: "#55AAFF"
+  trail_red_green:
+    category: TRAIL
+    name: "红+绿"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#FF5555"
+    particle2: DUST
+    color2: "#55FF55"
+  trail_yellow_black:
+    category: TRAIL
+    name: "黄+黑"
+    tier: EPIC
+    price: 2000
+    particle: DUST
+    color: "#FFFF55"
+    particle2: DUST
+    color2: "#222222"
+
+  trail_wax:
+    category: TRAIL
+    name: "涂蜡"
+    tier: LEGENDARY
+    price: 5000
+    particle: DUST
+    color: "#FFCC55"
+    particle2: DUST
+    color2: "#AA7722"
+  trail_witch:
+    category: TRAIL
+    name: "女巫+符文"
+    tier: LEGENDARY
+    price: 5000
+    particle: DUST
+    color: "#AA55FF"
+    particle2: WITCH
+  trail_ash:
+    category: TRAIL
+    name: "灰烬+火焰"
+    tier: LEGENDARY
+    price: 5000
+    particle: ASH
+    particle2: FLAME
+  trail_soul:
+    category: TRAIL
+    name: "灵魂+声波"
+    tier: LEGENDARY
+    price: 5000
+    particle: SOUL
+    particle2: WITCH
+
+  # ---------------- 命中爆开 ----------------
+  hit_default:
+    category: HIT
+    name: "铁块破碎"
+    tier: DEFAULT
+    price: 0
+    particle: BLOCK
+    material: IRON_BLOCK
+    description: "默认命中特效"
+  hit_egg:
+    category: HIT
+    name: "蛋壳碎裂"
+    tier: EPIC
+    price: 2000
+    particle: BLOCK
+    material: BONE_BLOCK
+  hit_crystal:
+    category: HIT
+    name: "水晶碎裂"
+    tier: EPIC
+    price: 2000
+    particle: BLOCK
+    material: AMETHYST_BLOCK
+  hit_dirt:
+    category: HIT
+    name: "泥土碎裂"
+    tier: EPIC
+    price: 2000
+    particle: BLOCK
+    material: DIRT
+  hit_sea_lantern:
+    category: HIT
+    name: "海晶灯碎裂"
+    tier: EPIC
+    price: 2000
+    particle: BLOCK
+    material: SEA_LANTERN
+  hit_gold:
+    category: HIT
+    name: "金块碎裂"
+    tier: EPIC
+    price: 2000
+    particle: BLOCK
+    material: GOLD_BLOCK
+  hit_soul:
+    category: HIT
+    name: "灵魂"
+    tier: LEGENDARY
+    price: 5000
+    particle: SOUL
+    particle2: SOUL_FIRE_FLAME
+  hit_flame:
+    category: HIT
+    name: "火焰"
+    tier: LEGENDARY
+    price: 5000
+    particle: FLAME
+    particle2: LAVA
+  hit_cherry:
+    category: HIT
+    name: "樱花花瓣"
+    tier: LEGENDARY
+    price: 5000
+    particle: SPORE_BLOSSOM_AIR
+    particle2: CHERRY_LEAVES
+  hit_water:
+    category: HIT
+    name: "水花"
+    tier: LEGENDARY
+    price: 5000
+    particle: SPLASH
+    particle2: FALLING_WATER
+
+  # ---------------- 小刀皮肤 ----------------
+  knife_default:
+    category: KNIFE
+    name: "铁剑"
+    tier: DEFAULT
+    price: 0
+    material: IRON_SWORD
+  knife_shovel:
+    category: KNIFE
+    name: "铁铲"
+    tier: EPIC
+    price: 2000
+    material: IRON_SHOVEL
+  knife_netherite_hoe:
+    category: KNIFE
+    name: "下界合金锄"
+    tier: EPIC
+    price: 2000
+    material: NETHERITE_HOE
+  knife_diamond_pickaxe:
+    category: KNIFE
+    name: "钻石镐"
+    tier: EPIC
+    price: 2000
+    material: DIAMOND_PICKAXE
+  knife_golden_sword:
+    category: KNIFE
+    name: "金剑"
+    tier: EPIC
+    price: 2000
+    material: GOLDEN_SWORD
+  knife_wooden_axe:
+    category: KNIFE
+    name: "木斧"
+    tier: EPIC
+    price: 2000
+    material: WOODEN_AXE
+  knife_shield:
+    category: KNIFE
+    name: "铁栅门"
+    tier: LEGENDARY
+    price: 5000
+    material: SHIELD
+    description: "外观是盾，实际仍是 10 伤小刀"
+  knife_diamond_sword:
+    category: KNIFE
+    name: "？？？？"
+    tier: LEGENDARY
+    price: 5000
+    material: DIAMOND_SWORD
+    hidden-name: true
+  knife_copper_sword:
+    category: KNIFE
+    name: "红宝石匕首"
+    tier: LEGENDARY
+    price: 5000
+    material: COPPER_SWORD
+  knife_golden_spear:
+    category: KNIFE
+    name: "马来剑"
+    tier: LEGENDARY
+    price: 5000
+    material: GOLDEN_SPEAR
+    material-fallback: GOLDEN_SWORD

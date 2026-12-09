@@ -27,6 +27,9 @@ public final class GuiListener implements Listener {
             case TEAM -> TeamMenu.handleClick(player, holder, slot);
             case SETTINGS -> RoomSettingsMenu.handleClick(player, holder, slot);
             case BUY -> BuyMenu.handleClick(player, holder, slot, event.isRightClick());
+            case SHOP -> ShopMenu.handleClick(player, holder, slot, event.isRightClick());
+            case SHOP_CONFIRM -> ShopMenu.handleConfirm(player, holder, slot);
+            case PLAYER_SETTINGS -> SettingsMenu.handleClick(player, slot);
         }
     }
 

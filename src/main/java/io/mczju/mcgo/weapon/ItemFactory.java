@@ -13,6 +13,11 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import io.mczju.mczjuitemcreator.builder.ItemBuilder;
+import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.economy.ShopCatalog;
+import io.mczju.mcgo.economy.ShopService;
+import io.mczju.mcgo.player.McGOPlayerData;
+import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,14 +50,27 @@ public final class ItemFactory {
     }
 
     public ItemStack createKnife() {
-        ItemStack stack = new ItemStack(Material.IRON_SWORD);
+        return createKnife("default");
+    }
+
+    /** 按玩家已装备的皮肤生成小刀；伤害恒 10，只改材质/名称。 */
+    public ItemStack createKnife(String skinId) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        ShopService shop = plugin == null ? null : plugin.shopService();
+        ShopCatalog.ShopItem skin = shop == null ? null : shop.catalog().item(skinId);
+        Material material = shop == null ? Material.IRON_SWORD : shop.knifeMaterial(skin);
+        String name = shop == null ? "小刀" : shop.knifeName(skin);
+        ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return new ItemStack(Material.IRON_SWORD);
+        }
         meta.setUnbreakable(true);
-        meta.displayName(Component.text("小刀", NamedTextColor.WHITE, TextDecoration.BOLD)
+        meta.displayName(Component.text(name, NamedTextColor.WHITE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
         meta.setCustomModelData(1100);
-        meta.lore(List.of(Component.text("左键挥刀", NamedTextColor.GRAY)
+        meta.lore(List.of(Component.text("左键挥刀  ·  伤害 10", NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false)));
         stack.setItemMeta(meta);
         return stack;
@@ -139,7 +157,16 @@ public final class ItemFactory {
             return;
         }
         player.getInventory().setItem(1, createWeapon(pistol, pistol.magazine(), false));
-        player.getInventory().setItem(2, createKnife());
+        String skin = "default";
+        try {
+            McGOPlayerData data = new PlayerExt(player).getData(McGOPlayerData.class);
+            if (data != null && data.equippedKnife != null && !data.equippedKnife.isBlank()) {
+                skin = data.equippedKnife;
+            }
+        } catch (RuntimeException ignored) {
+            // 档案未就绪时退回默认铁剑。
+        }
+        player.getInventory().setItem(2, createKnife(skin));
     }
 
     private String trim(double value) {

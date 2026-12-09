@@ -39,7 +39,8 @@
 
 - [`data/weapons.yml`](data/weapons.yml) — 武器数值唯一来源（代码读取它，文档 §05 与它同步）
 - [`data/falloff.yml`](data/falloff.yml) — 近/中/远/霰弹的阶梯衰减（默认值 = 草案，可按地图覆盖）
-- [`data/round-rules.yml`](data/round-rules.yml) — 回合时长、经济公式、购买阶段等（占位，按 §02/§07 填写）
+- [`data/round-rules.yml`](data/round-rules.yml) — 回合时长、经济公式、购买阶段、对局增益（占位，按 §02/§07 填写）
+- [`data/shop.yml`](data/shop.yml) — 局外商店商品/价格/粒子/小刀皮肤唯一来源（M5 读取）
 
 ## 调研底稿
 

@@ -10,6 +10,9 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.mczju.mcgo.config.ConfigManager;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.economy.GoCoinService;
+import io.mczju.mcgo.economy.ShopCatalog;
+import io.mczju.mcgo.economy.ShopService;
 import io.mczju.mcgo.game.ArmorService;
 import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
@@ -33,10 +36,13 @@ import io.mczju.mcgo.ui.BuyMenu;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
 import io.mczju.mcgo.ui.RoomSettingsMenu;
+import io.mczju.mcgo.ui.SettingsMenu;
+import io.mczju.mcgo.ui.ShopMenu;
 import io.mczju.mcgo.ui.TeamMenu;
 import io.papermc.paper.command.brigadier.Commands;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -55,6 +61,9 @@ public final class McGOPlugin extends JavaPlugin {
 
     private ConfigManager configManager;
     private Messages messages;
+    private GoCoinService goCoinService;
+    private ShopCatalog shopCatalog;
+    private ShopService shopService;
     private WeaponCatalog weaponCatalog;
     private WeaponService weaponService;
     private ArmorService armorService;
@@ -81,6 +90,16 @@ public final class McGOPlugin extends JavaPlugin {
             messages.load();
         } catch (Throwable t) {
             getLogger().severe("加载配置失败：" + t);
+        }
+
+        try {
+            this.goCoinService = new GoCoinService(this);
+            getServer().getPluginManager().registerEvents(goCoinService, this);
+            this.shopCatalog = new ShopCatalog(this);
+            this.shopService = new ShopService(this, shopCatalog, goCoinService);
+            getLogger().info("已加载 " + shopCatalog.size() + " 个商店商品");
+        } catch (Throwable t) {
+            getLogger().severe("加载商店数据失败，M5 商店不可用：" + t);
         }
 
         try {
@@ -224,21 +243,41 @@ public final class McGOPlugin extends JavaPlugin {
                             }))
                             .then(Commands.literal("settings").executes(context -> {
                                 Player player = player(context.getSource().getSender());
-                                if (player == null) {
-                                    return Command.SINGLE_SUCCESS;
-                                }
-                                McGOGame game = gameOf(player);
-                                if (game == null) {
-                                    player.sendMessage(Component.text("你还没有加入房间。"));
-                                } else if (game.session() != null
-                                        && (game.session().isOwner(player.getUniqueId())
-                                        || player.hasPermission("mcgo.admin"))) {
-                                    RoomSettingsMenu.open(player, game);
-                                } else {
-                                    player.sendMessage(Component.text("只有房主能改设置。"));
+                                if (player != null) {
+                                    SettingsMenu.open(player);
                                 }
                                 return Command.SINGLE_SUCCESS;
                             }))
+                            .then(Commands.literal("shop").executes(context -> {
+                                Player player = player(context.getSource().getSender());
+                                if (player != null) {
+                                    ShopMenu.open(player);
+                                }
+                                return Command.SINGLE_SUCCESS;
+                            }))
+                            .then(Commands.literal("profile")
+                                    .executes(context -> {
+                                        Player player = player(context.getSource().getSender());
+                                        if (player != null) {
+                                            showProfile(context.getSource().getSender(), player.getUniqueId(),
+                                                    player.getName());
+                                        }
+                                        return Command.SINGLE_SUCCESS;
+                                    })
+                                    .then(Commands.argument("player", StringArgumentType.word())
+                                            .executes(context -> {
+                                                String name = StringArgumentType.getString(context, "player");
+                                                Player target = Bukkit.getPlayerExact(name);
+                                                if (target != null) {
+                                                    showProfile(context.getSource().getSender(),
+                                                            target.getUniqueId(), target.getName());
+                                                } else {
+                                                    var offline = Bukkit.getOfflinePlayer(name);
+                                                    showProfile(context.getSource().getSender(),
+                                                            offline.getUniqueId(), name);
+                                                }
+                                                return Command.SINGLE_SUCCESS;
+                                            })))
                             .then(Commands.literal("buy").executes(context -> {
                                 Player player = player(context.getSource().getSender());
                                 if (player == null) {
@@ -306,6 +345,28 @@ public final class McGOPlugin extends JavaPlugin {
                                                 player.sendMessage(Component.text("已获得 " + spec.name()));
                                                 return Command.SINGLE_SUCCESS;
                                             })))
+                            .then(Commands.literal("coins")
+                                    .then(Commands.argument("player", StringArgumentType.word())
+                                            .then(Commands.argument("amount", IntegerArgumentType.integer(-999_999, 999_999))
+                                                    .executes(context -> {
+                                                        if (goCoinService == null) {
+                                                            context.getSource().getSender().sendMessage(
+                                                                    Component.text("Go 币服务未加载。"));
+                                                            return Command.SINGLE_SUCCESS;
+                                                        }
+                                                        String name = StringArgumentType.getString(context, "player");
+                                                        int amount = IntegerArgumentType.getInteger(context, "amount");
+                                                        Player target = Bukkit.getPlayerExact(name);
+                                                        java.util.UUID uuid = target != null
+                                                                ? target.getUniqueId()
+                                                                : Bukkit.getOfflinePlayer(name).getUniqueId();
+                                                        boolean ok = goCoinService.adminAdjust(uuid, amount,
+                                                                context.getSource().getSender().getName());
+                                                        context.getSource().getSender().sendMessage(Component.text(
+                                                                ok ? "已调整 " + name + " 的 Go 币：" + amount
+                                                                        : "调整失败（玩家档案不存在/余额不足）"));
+                                                        return Command.SINGLE_SUCCESS;
+                                                    }))))
                             .then(Commands.literal("bind")
                                     .then(Commands.literal("wand").executes(context -> {
                                         Player player = player(context.getSource().getSender());
@@ -449,6 +510,30 @@ public final class McGOPlugin extends JavaPlugin {
         }
     }
 
+    private void showProfile(CommandSender sender, java.util.UUID uuid, String name) {
+        if (goCoinService == null) {
+            sender.sendMessage(Component.text("玩家数据服务未加载。"));
+            return;
+        }
+        McGOPlayerData data = goCoinService.data(uuid);
+        if (data == null) {
+            sender.sendMessage(Component.text("找不到玩家档案：" + name));
+            return;
+        }
+        double kd = data.deaths == 0 ? data.kills : (double) data.kills / data.deaths;
+        sender.sendMessage(Component.text("McGO 档案 · " + name));
+        sender.sendMessage(Component.text("Go 币 " + String.format("%,d", data.goCoins)
+                + "  ·  场次 " + data.matches + "  ·  胜场 " + data.wins));
+        sender.sendMessage(Component.text("击杀 " + data.kills + "  ·  死亡 " + data.deaths
+                + "  ·  KD " + String.format("%.2f", kd)
+                + "  ·  爆头 " + data.headshots));
+        sender.sendMessage(Component.text("下包 " + data.plants + "  ·  拆包 " + data.defuses
+                + "  ·  今日击杀 " + data.dailyKills));
+        sender.sendMessage(Component.text("装备：拖尾 " + data.equippedTrail
+                + " / 命中 " + data.equippedHitEffect
+                + " / 小刀 " + data.equippedKnife));
+    }
+
     private Player player(CommandSender sender) {
         if (sender instanceof Player player) {
             return player;
@@ -468,6 +553,18 @@ public final class McGOPlugin extends JavaPlugin {
 
     public Messages messages() {
         return messages;
+    }
+
+    public GoCoinService goCoins() {
+        return goCoinService;
+    }
+
+    public ShopCatalog shopCatalog() {
+        return shopCatalog;
+    }
+
+    public ShopService shopService() {
+        return shopService;
     }
 
     public WeaponCatalog weapons() {

@@ -43,11 +43,64 @@ public final class McGOPlayerData extends JsonPlayerData {
     public boolean trailParticlesEnabled = true;
     public boolean damageNumbersEnabled = true;
 
+    /** 镜头抖动：0 关 / 1 低 / 2 高。 */
+    public int shakeLevel = 1;
+    public boolean lowHealthWarning = true;
+    /** 默认聊天频道：TEAM / GLOBAL。 */
+    public String chatChannelDefault = "TEAM";
+
+    /** 连续 0 击杀对局数（M5 防刷）。 */
+    public int zeroKillStreak;
+
     /** 档案版本；只增不改，供将来迁移。 */
     public int dataVersion = 1;
 
     /** 所有写操作的统一入口：确保落盘。 */
     public void touch() {
         setModified(true);
+    }
+
+    /** 旧档案补默认值；M5 首登只发一次 5000 Go 币。 */
+    public void ensureDefaults() {
+        boolean changed = false;
+        if (ownedTrails == null) {
+            ownedTrails = new ArrayList<>();
+            changed = true;
+        }
+        if (ownedHitEffects == null) {
+            ownedHitEffects = new ArrayList<>();
+            changed = true;
+        }
+        if (ownedKnives == null) {
+            ownedKnives = new ArrayList<>();
+            changed = true;
+        }
+        if (equippedTrail == null || equippedTrail.isBlank()) {
+            equippedTrail = "default";
+            changed = true;
+        }
+        if (equippedHitEffect == null || equippedHitEffect.isBlank()) {
+            equippedHitEffect = "default";
+            changed = true;
+        }
+        if (equippedKnife == null || equippedKnife.isBlank()) {
+            equippedKnife = "default";
+            changed = true;
+        }
+        if (chatChannelDefault == null || chatChannelDefault.isBlank()) {
+            chatChannelDefault = "TEAM";
+            changed = true;
+        }
+        if (dataVersion < 2) {
+            // 只给“刚建档、还没打过一局”的旧档案补初始 5000，避免给老玩家重复发。
+            if (goCoins == 0 && matches == 0) {
+                goCoins = 5000;
+            }
+            dataVersion = 2;
+            changed = true;
+        }
+        if (changed) {
+            touch();
+        }
     }
 }
