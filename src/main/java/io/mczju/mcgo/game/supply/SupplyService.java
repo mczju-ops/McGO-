@@ -51,9 +51,10 @@ public final class SupplyService {
         ANY
     }
 
-    /** 一个补给箱：两个展示实体 + 内容 + 过期 tick。 */
+    /** 一个补给箱：两个展示实体 + 内容 + 过期 tick + 所在方块。 */
     public record Crate(String room, int batch, UUID displayId, UUID textId,
-                        ItemStack item, String label, long expireTick, Audience audience) {
+                        ItemStack item, String label, long expireTick, Audience audience,
+                        int blockX, int blockY, int blockZ) {
     }
 
     private final McGOPlugin plugin;
@@ -128,22 +129,31 @@ public final class SupplyService {
                 continue;
             }
             String label = labelOf(item);
-            Location base = point.clone().add(0, 0.4, 0);
+            // BlockDisplay 的锚点是方块**最小角**（0,0,0），不是中心：
+            // 实体放在点位坐标（方块中心）会偏半格，看起来像「一个角钉在中心」。
+            int[] corner = SupplyAnchor.cornerOf(point.getX(), point.getY(), point.getZ());
+            int bx = corner[0];
+            int by = corner[1];
+            int bz = corner[2];
+            Location blockCorner = new Location(world, bx, by, bz);
             String tag = room + "|" + batch;
-            BlockDisplay display = world.spawn(base, BlockDisplay.class, entity -> {
+            BlockDisplay display = world.spawn(blockCorner, BlockDisplay.class, entity -> {
                 entity.setBlock(crateBlock());
-                entity.setBillboard(Display.Billboard.CENTER);
+                // 固定朝向：不跟着玩家转（Y/Z 都不转）。
+                entity.setBillboard(Display.Billboard.FIXED);
                 entity.setPersistent(false);
                 entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
             });
-            TextDisplay text = world.spawn(base.clone().add(0, 1.0, 0), TextDisplay.class, entity -> {
+            Location textAnchor = new Location(world, bx + 0.5, by + SupplyAnchor.TEXT_HEIGHT, bz + 0.5);
+            TextDisplay text = world.spawn(textAnchor, TextDisplay.class, entity -> {
                 entity.text(Component.text(label, NamedTextColor.AQUA));
-                entity.setBillboard(Display.Billboard.CENTER);
+                // 文字只绕 Y 轴面向玩家，不上下倾斜。
+                entity.setBillboard(Display.Billboard.VERTICAL);
                 entity.setPersistent(false);
                 entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
             });
             crates.add(new Crate(room, batch, display.getUniqueId(), text.getUniqueId(),
-                    item, label, expire, Audience.ANY));
+                    item, label, expire, Audience.ANY, bx, by, bz));
             ledger.register(display.getUniqueId(), tag);
             ledger.register(text.getUniqueId(), tag);
             spawned++;
@@ -210,20 +220,15 @@ public final class SupplyService {
         if (crate.audience() != Audience.ANY) {
             return null;
         }
-        Entity display = Bukkit.getEntity(crate.displayId());
-        if (display == null) {
-            return null;
-        }
-        Location center = display.getLocation();
+        // 只有「脚踩在绑定那一格」才拾取（不再用 1.5 格半径，否则隔着一格也能捡）。
         for (var ext : session.players()) {
             Player player = ext.player();
             if (player == null || !player.isOnline() || player.isDead()) {
                 continue;
             }
-            if (player.getWorld() != center.getWorld()) {
-                continue;
-            }
-            if (player.getLocation().distanceSquared(center) <= 1.5 * 1.5) {
+            Location feet = player.getLocation();
+            if (SupplyAnchor.isStandingOn(feet.getX(), feet.getY(), feet.getZ(),
+                    crate.blockX(), crate.blockY(), crate.blockZ())) {
                 return player;
             }
         }
