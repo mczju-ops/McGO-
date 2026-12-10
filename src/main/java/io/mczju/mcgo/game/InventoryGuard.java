@@ -2,6 +2,7 @@ package io.mczju.mcgo.game;
 
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.ui.GameMenu;
 import io.mczju.mcgo.ui.McGoMenuHolder;
 import io.mczju.mcgo.weapon.ItemFactory;
 import net.kyori.adventure.text.Component;
@@ -58,8 +59,9 @@ public final class InventoryGuard implements Listener {
         }
         int slot = event.getSlot();
         ClickType click = event.getClick();
-        if (slot >= 0 && slot <= 4
+        if (slot >= 0 && slot <= 4 || slot == 8
                 || (click.isKeyboardClick() && event.getHotbarButton() >= 0 && event.getHotbarButton() <= 4)
+                || (click.isKeyboardClick() && event.getHotbarButton() == 8)
                 || click == ClickType.SWAP_OFFHAND
                 || event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
             event.setCancelled(true);
@@ -74,7 +76,7 @@ public final class InventoryGuard implements Listener {
             return;
         }
         for (int raw : event.getRawSlots()) {
-            if (raw >= 0 && raw <= 4) {
+            if (raw >= 0 && raw <= 4 || raw == 8) {
                 event.setCancelled(true);
                 return;
             }
@@ -99,6 +101,7 @@ public final class InventoryGuard implements Listener {
                 || plugin.bombService().isKit(item))) {
             return true;
         }
-        return plugin.grenades() != null && plugin.grenades().type(item) != null;
+        return (plugin.grenades() != null && plugin.grenades().type(item) != null)
+                || GameMenu.isMenuItem(item);
     }
 }

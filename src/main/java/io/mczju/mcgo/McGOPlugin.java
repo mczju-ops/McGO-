@@ -37,6 +37,7 @@ import io.mczju.mcgo.weapon.WeaponSpec;
 import io.mczju.mcgo.ui.BuyHotkeyListener;
 import io.mczju.mcgo.ui.BuyMenu;
 import io.mczju.mcgo.ui.CodexMenu;
+import io.mczju.mcgo.ui.GameMenuListener;
 import io.mczju.mcgo.ui.GuiListener;
 import io.mczju.mcgo.ui.RoomListMenu;
 import io.mczju.mcgo.ui.RoomSettingsMenu;
@@ -142,6 +143,7 @@ public final class McGOPlugin extends JavaPlugin {
         }
 
         getServer().getPluginManager().registerEvents(new GuiListener(), this);
+        getServer().getPluginManager().registerEvents(new GameMenuListener(), this);
         getServer().getPluginManager().registerEvents(new DeathService(this), this);
         getServer().getPluginManager().registerEvents(new InventoryGuard(this), this);
         getServer().getPluginManager().registerEvents(new PlayerSurvivalListener(this), this);

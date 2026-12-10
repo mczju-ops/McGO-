@@ -37,12 +37,7 @@ public final class RoomListMenu {
         // 只有一组出口：0 离开房间，8 返回主菜单。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到 MGC 主菜单"));
-        inventory.setItem(9, null);
-        inventory.setItem(17, null);
-        inventory.setItem(27, null);
-        inventory.setItem(35, null);
-        inventory.setItem(36, null);
-        inventory.setItem(44, null);
+        // 第 2/4/5 行的 0、8 列保留灰色玻璃占位，不再挖空。
 
         List<AbstractGameRoom> rooms = new ArrayList<>(
                 MCZJUGameCore.getGameRoomManager().getGameRooms(McGOGame.ID));

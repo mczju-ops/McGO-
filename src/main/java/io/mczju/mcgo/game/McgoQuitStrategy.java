@@ -53,11 +53,18 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             if (plugin.armorService() != null) {
                 plugin.armorService().remove(player.player());
             }
+            io.mczju.mcgo.ui.GameMenu.remove(player.player());
         }
         if (session != null) {
             session.onLeave(player);
         }
-        super.onPlayerQuit(player, reason);
+        // MGC 默认退出策略会 abortGame（整房关闭）。FFA 只要还有人，就保持房间运行。
+        boolean keepFfaRoom = session != null && session.isFfa()
+                && session.players().stream()
+                .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId()));
+        if (!keepFfaRoom) {
+            super.onPlayerQuit(player, reason);
+        }
         if (reason == PlayerQuitReason.COMMAND_QUIT) {
             String roomName = mcgoGame.getGameRoom() == null ? null : mcgoGame.getGameRoom().getRoomName();
             org.bukkit.Location target = null;

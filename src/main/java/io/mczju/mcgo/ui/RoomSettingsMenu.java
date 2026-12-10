@@ -37,8 +37,11 @@ public final class RoomSettingsMenu {
             inventory.setItem(slot, null);
         }
 
-        boolean locked = game.getState() == GameState.RUNNING
-                || (game.session() != null && game.session().phase() != io.mczju.mcgo.game.MatchPhase.WAITING);
+        // 个人死斗没有回合准备阶段，允许房主在 LIVE 中继续调整房间设置。
+        boolean ffaLive = game.session() != null && game.session().isFfa();
+        boolean locked = !ffaLive && (game.getState() == GameState.RUNNING
+                || (game.session() != null
+                && game.session().phase() != io.mczju.mcgo.game.MatchPhase.WAITING));
 
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到队伍面板"));
@@ -85,8 +88,10 @@ public final class RoomSettingsMenu {
             TeamMenu.open(player, game);
             return;
         }
-        if (game.getState() == GameState.RUNNING
-                || (game.session() != null && game.session().phase() != io.mczju.mcgo.game.MatchPhase.WAITING)) {
+        boolean ffaLive = game.session() != null && game.session().isFfa();
+        if (!ffaLive && (game.getState() == GameState.RUNNING
+                || (game.session() != null
+                && game.session().phase() != io.mczju.mcgo.game.MatchPhase.WAITING))) {
             player.sendMessage(Component.text("对局进行中不能改设置。", NamedTextColor.RED));
             return;
         }

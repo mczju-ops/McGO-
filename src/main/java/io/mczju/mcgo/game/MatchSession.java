@@ -7,6 +7,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.config.Messages;
 import io.mczju.mcgo.player.McGOPlayerData;
+import io.mczju.mcgo.ui.GameMenu;
 import io.mczju.mcgo.weapon.WeaponSpec;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -1249,6 +1250,7 @@ public final class MatchSession {
             }
             plugin.weaponService().items().giveDefaultLoadout(bukkitPlayer, plugin.weapons());
         }
+        GameMenu.give(bukkitPlayer);
         if (phase != MatchPhase.WAITING) {
             applyMatchEffects(bukkitPlayer);
         }
@@ -1355,10 +1357,21 @@ public final class MatchSession {
         }
         sidebarLines.remove(uuid);
         if (owner != null && owner.equals(uuid)) {
-            owner = remaining.stream()
-                    .map(PlayerExt::getUniqueId)
-                    .findFirst()
-                    .orElse(null);
+            if (isFfa() && !remaining.isEmpty()) {
+                // FFA 没有准备阶段：房主退出后随机转让，房间继续运行。
+                List<PlayerExt> pool = new ArrayList<>(remaining);
+                java.util.Collections.shuffle(pool);
+                owner = pool.get(0).getUniqueId();
+            } else {
+                owner = remaining.stream()
+                        .map(PlayerExt::getUniqueId)
+                        .findFirst()
+                        .orElse(null);
+            }
+            Player newOwner = owner == null ? null : Bukkit.getPlayer(owner);
+            if (newOwner != null) {
+                newOwner.sendMessage(Component.text("你成为了新房主。", NamedTextColor.GOLD));
+            }
         }
 
         if (decision == QuitRules.Decision.REMOVE && isDefuse() && live && team != null) {
@@ -1739,6 +1752,7 @@ public final class MatchSession {
             }
             plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
         }
+        GameMenu.give(player);
         if (isDefuse() && plugin != null && plugin.armorService() != null) {
             TeamColor team = teams.get(player.getUniqueId());
             if (team != null) {
@@ -1768,6 +1782,22 @@ public final class MatchSession {
         io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
     }
 
+    /** 死斗菜单的“重新选枪”：活着也允许回到购买界面，关闭后带当前装备出战。 */
+    public void reselectWeapon(Player player) {
+        if (!isFfa()) {
+            player.sendMessage(Component.text("只有个人死斗可以重新选枪。", NamedTextColor.RED));
+            return;
+        }
+        if (!awaitingLoadout.contains(player.getUniqueId())) {
+            markAwaitingLoadout(player.getUniqueId());
+            Location wait = respawnLocation(player);
+            if (wait != null) {
+                player.teleport(wait);
+            }
+        }
+        openLoadout(player);
+    }
+
     /** 从购买界面直接出战：保留已买武器，不再重置背包。 */
     public void spawnWithCurrentLoadout(Player player) {
         if ((!isFfa() && !isTdm()) || !awaitingLoadout.contains(player.getUniqueId())) {
@@ -1783,6 +1813,7 @@ public final class MatchSession {
         player.setExhaustion(0f);
         resetBreath(player.getUniqueId());
         applyMatchEffects(player);
+        GameMenu.give(player);
         Location spawn = combatSpawn(player);
         if (spawn != null) {
             player.teleport(spawn);
@@ -1827,6 +1858,7 @@ public final class MatchSession {
             player.getInventory().setItem(0,
                     plugin.weaponService().items().createWeapon(spec, spec.magazine(), false));
         }
+        GameMenu.give(player);
         Location spawn = combatSpawn(player);
         if (spawn != null) {
             player.teleport(spawn);
