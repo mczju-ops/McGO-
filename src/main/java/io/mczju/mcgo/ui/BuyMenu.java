@@ -108,9 +108,11 @@ public final class BuyMenu {
                 currentLine(player, items, 0, "主武器"),
                 currentLine(player, items, 1, "手枪"),
                 "拆弹器  " + (session.hasKit(player.getUniqueId()) ? "有" : "无")));
-        inventory.setItem(53, GuiItems.button(Material.BARRIER,
-                session.infiniteMoney() ? "确认出战" : "关闭", NamedTextColor.RED,
-                session.infiniteMoney() ? "带着当前装备传送到随机出生点" : "关闭购买界面"));
+        String closeLabel = session.isBio() ? "进入地图"
+                : session.infiniteMoney() ? "确认出战" : "关闭";
+        String closeHint = session.isBio() ? "带着当前装备传送到生化重生点"
+                : session.infiniteMoney() ? "带着当前装备传送到随机出生点" : "关闭购买界面";
+        inventory.setItem(53, GuiItems.button(Material.BARRIER, closeLabel, NamedTextColor.RED, closeHint));
         player.openInventory(inventory);
     }
 
@@ -137,7 +139,7 @@ public final class BuyMenu {
             return;
         }
         if (slot == 53) {
-            if (session.infiniteMoney()) {
+            if (session.infiniteMoney() || session.isBio()) {
                 session.spawnWithCurrentLoadout(player);
             } else {
                 player.closeInventory();

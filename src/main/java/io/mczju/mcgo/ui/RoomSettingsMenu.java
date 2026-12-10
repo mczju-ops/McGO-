@@ -68,9 +68,14 @@ public final class RoomSettingsMenu {
                 "点击切换（只在本房间的点位支持的模式之间轮换）"));
 
         int teamCapMax = current.maxPlayersPerTeam() > 0 ? current.maxPlayersPerTeam() : 10;
-        inventory.setItem(11, GuiItems.button(Material.DIAMOND_SWORD, "获胜局数", NamedTextColor.WHITE,
-                "当前  " + room.winRounds + "（总回合 " + (room.winRounds * 2 - 1) + "）",
-                "范围 5~9，可为偶数"));
+        String roundsLabel = current == Mode.BIOCHEM ? "回合数（生化）" : "获胜局数";
+        String roundsHint = current == Mode.BIOCHEM
+                ? "生化：打满这么多回合，按积分排名（范围 5~9）"
+                : "范围 5~9，可为偶数";
+        inventory.setItem(11, GuiItems.button(Material.DIAMOND_SWORD, roundsLabel, NamedTextColor.WHITE,
+                "当前  " + room.winRounds + (current == Mode.BIOCHEM
+                        ? " 回合" : "（总回合 " + (room.winRounds * 2 - 1) + "）"),
+                roundsHint));
         inventory.setItem(12, GuiItems.button(Material.CLOCK, "回合时间", NamedTextColor.WHITE,
                 "当前  " + room.roundSeconds + " 秒", "范围 60~300 秒"));
         inventory.setItem(13, GuiItems.button(Material.PLAYER_HEAD, "每队上限", NamedTextColor.WHITE,

@@ -81,11 +81,15 @@ public final class GameMenu {
                         .decoration(TextDecoration.ITALIC, false)));
 
         boolean ffa = session.isFfa();
+        boolean bioPrep = session.isBio() && session.phase() == io.mczju.mcgo.game.MatchPhase.PREP;
+        boolean canRebuy = ffa || session.isTdm() || bioPrep;
         inventory.setItem(13, GuiItems.item(
-                ffa ? Material.CROSSBOW : Material.GRAY_DYE,
-                Component.text("重新选枪", ffa ? NamedTextColor.WHITE : NamedTextColor.GRAY,
+                canRebuy ? Material.CROSSBOW : Material.GRAY_DYE,
+                Component.text("重新购买武器", canRebuy ? NamedTextColor.WHITE : NamedTextColor.GRAY,
                         TextDecoration.BOLD),
-                Component.text(ffa ? "打开死斗购买界面" : "仅个人死斗可用",
+                Component.text(!canRebuy ? "仅死斗 / 生化准备阶段可用"
+                                : bioPrep ? "打开购买界面（本回合预算 3000）"
+                                : "打开购买界面（死斗免费）",
                         NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
 
         inventory.setItem(15, GuiItems.item(Material.BARRIER,
@@ -108,8 +112,11 @@ public final class GameMenu {
             return;
         }
         if (slot == 13) {
-            if (!session.isFfa()) {
-                player.sendMessage(Component.text("只有个人死斗可以重新选枪。", NamedTextColor.RED));
+            boolean ffa = session.isFfa();
+            boolean bioPrep = session.isBio() && session.phase() == io.mczju.mcgo.game.MatchPhase.PREP;
+            if (!ffa && !session.isTdm() && !bioPrep) {
+                player.sendMessage(Component.text("现在不能重新购买武器（死斗随时 / 生化仅准备阶段）。",
+                        NamedTextColor.RED));
                 return;
             }
             player.closeInventory();

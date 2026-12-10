@@ -81,7 +81,7 @@ public final class GuiListener implements Listener {
                     && (h.type() == McGoMenuHolder.Type.LOADOUT || h.type() == McGoMenuHolder.Type.BUY)) {
                 return;
             }
-            if (session.isFfa() || session.isTdm()) {
+            if (session.isFfa() || session.isTdm() || session.isBio()) {
                 session.spawnWithCurrentLoadout(player);
             } else {
                 session.spawnWithLoadout(player, session.lastLoadoutOrDefault(player.getUniqueId()));

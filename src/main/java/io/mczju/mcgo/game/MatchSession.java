@@ -1848,10 +1848,19 @@ public final class MatchSession {
         io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
     }
 
-    /** 死斗菜单的“重新选枪”：活着也允许回到购买界面，关闭后带当前装备出战。 */
+    /** 局内菜单的「重新购买武器」：死斗随时可用；生化只在 PREP 阶段。 */
     public void reselectWeapon(Player player) {
+        if (isBio()) {
+            if (phase != MatchPhase.PREP) {
+                player.sendMessage(Component.text("生化只有回合准备阶段能购买。", NamedTextColor.RED));
+                return;
+            }
+            markAwaitingLoadout(player.getUniqueId());
+            io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+            return;
+        }
         if (!isFfa()) {
-            player.sendMessage(Component.text("只有个人死斗可以重新选枪。", NamedTextColor.RED));
+            player.sendMessage(Component.text("只有个人死斗/生化可以重新购买武器。", NamedTextColor.RED));
             return;
         }
         if (!awaitingLoadout.contains(player.getUniqueId())) {
@@ -1866,7 +1875,7 @@ public final class MatchSession {
 
     /** 从购买界面直接出战：保留已买武器，不再重置背包。 */
     public void spawnWithCurrentLoadout(Player player) {
-        if ((!isFfa() && !isTdm()) || !awaitingLoadout.contains(player.getUniqueId())) {
+        if ((!isFfa() && !isTdm() && !isBio()) || !awaitingLoadout.contains(player.getUniqueId())) {
             return;
         }
         awaitingLoadout.remove(player.getUniqueId());
@@ -1880,7 +1889,7 @@ public final class MatchSession {
         resetBreath(player.getUniqueId());
         applyMatchEffects(player);
         GameMenu.give(player);
-        Location spawn = combatSpawn(player);
+        Location spawn = isBio() ? bioSpawn(player) : combatSpawn(player);
         if (spawn != null) {
             player.teleport(spawn);
         }
@@ -2470,19 +2479,9 @@ public final class MatchSession {
         bioSecondsLeft = 30;
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
-            Player player = ext.player();
-            if (!player.isOnline()) {
-                continue;
+            if (ext.player().isOnline()) {
+                prepareBioPlayer(ext.player());
             }
-            money.put(ext.getUniqueId(), 3000);
-            player.setGameMode(GameMode.ADVENTURE);
-            clearMatchItems(player);
-            io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
-            Location wait = respawnLocation(player);
-            if (wait != null) {
-                player.teleport(wait);
-            }
-            applyMatchEffects(player);
         }
         ensureSidebar();
         ensureTabTask();
@@ -2492,8 +2491,45 @@ public final class MatchSession {
         bioTask = Bukkit.getScheduler().runTaskTimer(plugin, this::bioTick, 0L, 20L);
     }
 
+    /**
+     * 生化每回合的准备：先发 Block-19 + 小刀 + 白色皮革甲，再弹购买界面，玩家留在等待区买；
+     * 关掉界面（或点「进入地图」）就传送到生化重生点；20 秒没买完由 {@link #bioTick()} 强制送进图。
+     */
+    private void prepareBioPlayer(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        player.setGameMode(GameMode.ADVENTURE);
+        clearMatchItems(player);
+        if (plugin != null) {
+            io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
+            if (plugin.weaponService() != null && plugin.weapons() != null) {
+                // 初始就有手枪 + 小刀（1 号槽手枪、3 号槽小刀、2/4/5 号槽占位符）。
+                plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+            }
+        }
+        money.put(player.getUniqueId(), 3000);
+        Location wait = respawnLocation(player);
+        if (wait != null) {
+            player.teleport(wait);
+        }
+        applyMatchEffects(player);
+        markAwaitingLoadout(player.getUniqueId());
+        if (plugin != null) {
+            io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+        }
+    }
+
     private void bioTick() {
         if (phase == MatchPhase.PREP) {
+            // 前 20 秒是购买时间；剩 10 秒时把还在等待区的人强制送进地图（含没买完的）。
+            if (bioSecondsLeft == 10) {
+                for (PlayerExt ext : players()) {
+                    Player player = ext.player();
+                    if (player.isOnline() && awaitingLoadout.contains(ext.getUniqueId())) {
+                        spawnWithCurrentLoadout(player);
+                    }
+                }
+                msgAll(Component.text("购买时间结束，已进入地图", NamedTextColor.YELLOW));
+            }
             if (bioSecondsLeft <= 10 && bioSecondsLeft > 0) {
                 for (PlayerExt ext : players()) {
                     Player player = ext.player();
@@ -2722,22 +2758,9 @@ public final class MatchSession {
         bioSecondsLeft = 30;
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
-            Player player = ext.player();
-            if (!player.isOnline()) {
-                continue;
+            if (ext.player().isOnline()) {
+                prepareBioPlayer(ext.player());
             }
-            player.setGameMode(GameMode.ADVENTURE);
-            clearMatchItems(player);
-            if (plugin != null) {
-                io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
-            }
-            money.put(ext.getUniqueId(), 3000);
-            Location wait = respawnLocation(player);
-            if (wait != null) {
-                player.teleport(wait);
-            }
-            applyMatchEffects(player);
-            markSpawnProtected(ext.getUniqueId(), 20);
         }
         if (bioTask == null && plugin != null) {
             bioTask = Bukkit.getScheduler().runTaskTimer(plugin, this::bioTick, 0L, 20L);
