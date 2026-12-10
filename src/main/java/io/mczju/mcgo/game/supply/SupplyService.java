@@ -140,7 +140,7 @@ public final class SupplyService {
                 // 区块没加载就不生成（不为补给主动加载区块）。
                 continue;
             }
-            ItemStack item = randomItem(room);
+            ItemStack item = randomItem(room, audience);
             if (item == null) {
                 continue;
             }
@@ -254,6 +254,10 @@ public final class SupplyService {
             if (!allowed(session, crate.audience(), player.getUniqueId())) {
                 continue;
             }
+            // 幽灵：已经有主武器的防守方不能捡（5 人 5 份，多捡会让别人没枪）。
+            if (crate.audience() == Audience.DEFENDER && hasPrimaryWeapon(player)) {
+                continue;
+            }
             Location feet = player.getLocation();
             if (SupplyAnchor.isStandingOn(feet.getX(), feet.getY(), feet.getZ(),
                     crate.blockX(), crate.blockY(), crate.blockZ())) {
@@ -270,6 +274,20 @@ public final class SupplyService {
             case HUMAN -> session.isBio() && !session.isZombie(uuid) && !session.isBioEliminated(uuid);
             case DEFENDER -> session.isGhost() && !session.isAttacker(uuid);
         };
+    }
+
+    /** 1 号槽是否已经有「主武器」（手枪不算；幽灵补给用：有步枪/霰弹等就拒绝拾取）。 */
+    private boolean hasPrimaryWeapon(Player player) {
+        var items = plugin.weaponService() == null ? null : plugin.weaponService().items();
+        if (items == null || plugin.weapons() == null) {
+            return false;
+        }
+        ItemStack main = player.getInventory().getItem(0);
+        if (!items.isWeapon(main)) {
+            return false;
+        }
+        WeaponSpec spec = plugin.weapons().weapon(items.weaponId(main));
+        return spec != null && !"PISTOL".equalsIgnoreCase(spec.category());
     }
 
     private void give(Player player, Crate crate) {
@@ -376,9 +394,25 @@ public final class SupplyService {
         return Material.CHEST.createBlockData();
     }
 
-    private ItemStack randomItem(String room) {
+    private ItemStack randomItem(String room, Audience audience) {
         if (plugin.weapons() == null || plugin.weaponService() == null) {
             return null;
+        }
+        // 幽灵补给：magma1014 / evoker8 / him416c / bridgekeeper / nether（13 §4.5）。
+        if (audience == Audience.DEFENDER) {
+            List<WeaponSpec> ghostPool = new ArrayList<>();
+            for (String id : new String[]{"magma1014", "evoker8", "him416c", "bridgekeeper", "nether"}) {
+                WeaponSpec spec = plugin.weapons().weapon(id);
+                if (spec != null) {
+                    ghostPool.add(spec);
+                }
+            }
+            if (ghostPool.isEmpty()) {
+                return null;
+            }
+            WeaponSpec spec = ghostPool.get(
+                    java.util.concurrent.ThreadLocalRandom.current().nextInt(ghostPool.size()));
+            return plugin.weaponService().items().createWeapon(spec, spec.magazine(), false);
         }
         // 25% 出 2 颗生化手雷（仅生化可用；50 真实伤害，只伤僵尸）。
         if (plugin.grenades() != null

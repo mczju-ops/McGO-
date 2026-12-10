@@ -116,7 +116,7 @@ public final class MatchSession {
 
     private MatchPhase phase = MatchPhase.WAITING;
     /** 本局的模式枚举（构造时由房间字符串解析，写错直接抛错）。 */
-    private final Mode modeType;
+    private Mode modeType;
     private UUID owner;
     private boolean transferSelecting;
     private int countdownSeconds = 10;
@@ -603,6 +603,9 @@ public final class MatchSession {
         if (phase == MatchPhase.LIVE || phase == MatchPhase.COUNTDOWN) {
             return;
         }
+        // 房间模式可能在「上一局结束后、这一局开始前」被改过：session 的枚举要在这里重新同步，
+        // 否则这一局还会按旧模式跑（用户 2026-12-11 实测到的遗留 bug）。
+        syncModeFromRoom();
         ensureTabTask();
         if (isBio()) {
             startBio();
@@ -758,8 +761,11 @@ public final class MatchSession {
         if (phase == MatchPhase.ENDED) {
             return;
         }
+        // 幽灵没有购买/准备阶段：直接进图（1 tick 只用来完成 respawn/发装/炸弹分发）。
+        final int prepSeconds = isGhost() ? 1 : seconds;
+        final String prepLabel = isGhost() ? ("第 " + roundNumber + " 回合") : label;
         phase = targetPhase;
-        phaseDeadlineTick = Bukkit.getCurrentTick() + seconds * 20L;
+        phaseDeadlineTick = Bukkit.getCurrentTick() + prepSeconds * 20L;
         nameTagsDirty = true;
         if (isDefuse()) {
             // 爆破中队伍归属是锁定的：每个 PREP 都按开局快照恢复，避免任何路径把队伍换掉。
@@ -790,8 +796,8 @@ public final class MatchSession {
                         if (phase == targetPhase && player.isOnline()) {
                             prepareRespawn(player);
                             player.showTitle(Title.title(
-                                    Component.text(label, NamedTextColor.GOLD, TextDecoration.BOLD),
-                                    Component.text("准备 " + seconds + "s", NamedTextColor.GRAY),
+                                    Component.text(prepLabel, NamedTextColor.GOLD, TextDecoration.BOLD),
+                                    Component.text("准备 " + prepSeconds + "s", NamedTextColor.GRAY),
                                     Title.Times.times(Duration.ZERO, Duration.ofMillis(1200),
                                             Duration.ofMillis(200))));
                             openPrepBuy(player);
@@ -805,9 +811,9 @@ public final class MatchSession {
                     prepareRoundSurvivor(player);
                 }
                 player.showTitle(Title.title(
-                        Component.text(label, NamedTextColor.GOLD, TextDecoration.BOLD),
+                        Component.text(prepLabel, NamedTextColor.GOLD, TextDecoration.BOLD),
                         Component.text((targetPhase == MatchPhase.OVERTIME_PREP ? "加时 · " : "") + "准备 "
-                                + seconds + "s", NamedTextColor.GRAY),
+                                + prepSeconds + "s", NamedTextColor.GRAY),
                         Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(200))
                 ));
                 openPrepBuy(player);
@@ -835,7 +841,7 @@ public final class MatchSession {
             roundTask.cancel();
             roundTask = null;
         }
-        roundTask = Bukkit.getScheduler().runTaskLater(plugin, this::beginRound, seconds * 20L);
+        roundTask = Bukkit.getScheduler().runTaskLater(plugin, this::beginRound, prepSeconds * 20L);
     }
 
     /** 爆破下一回合准备时，把观战者按队伍空位转正（02 §6）。 */
@@ -866,6 +872,11 @@ public final class MatchSession {
         }
         nameTagsDirty = true;
         return promoted;
+    }
+
+    private void syncModeFromRoom() {
+        Mode current = Mode.fromRoomValue(room.mode);
+        modeType = current;
     }
 
     /** 准备阶段弹购买界面；幽灵模式完全禁止购买（13 §4.3）。 */

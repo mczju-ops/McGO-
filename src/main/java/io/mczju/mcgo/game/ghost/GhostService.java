@@ -10,7 +10,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
@@ -127,8 +126,7 @@ public final class GhostService implements Listener {
                 tracked.remove(uuid);
                 continue;
             }
-            boolean reveal = GhostReveal.shouldReveal(player.isSprinting(),
-                    revealedUntil.getOrDefault(uuid, 0L), now);
+            boolean reveal = GhostReveal.shouldReveal(revealedUntil.getOrDefault(uuid, 0L), now);
             player.setInvisible(!reveal);
         }
     }
@@ -139,17 +137,6 @@ public final class GhostService implements Listener {
             // 受伤显形 1 秒，给防守方一个反馈窗口。
             revealedUntil.put(player.getUniqueId(), Bukkit.getCurrentTick() + 20L);
             player.setInvisible(false);
-        }
-    }
-
-    @EventHandler
-    public void onSprint(PlayerToggleSprintEvent event) {
-        if (!tracked.contains(event.getPlayer().getUniqueId())) {
-            return;
-        }
-        if (event.isSprinting()) {
-            revealedUntil.put(event.getPlayer().getUniqueId(), Bukkit.getCurrentTick() + 20L);
-            event.getPlayer().setInvisible(false);
         }
     }
 
