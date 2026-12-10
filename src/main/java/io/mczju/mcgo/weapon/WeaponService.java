@@ -166,8 +166,9 @@ public final class WeaponService implements Listener {
             // 而是用 use 包刷新一个 tick 窗口，窗口内每 tick 按 fireInterval 补射。
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
-            Long lastUse = autoLastUse.put(uuid, now);
-            long window = lastUse != null && now - lastUse <= 8 ? 6L : 5L;
+            autoLastUse.put(uuid, now);
+            // 实验：窗口缩到 2t，贴近单次 use 包，观察连发手感。
+            long window = 2L;
             autoHoldUntil.put(uuid, now + window);
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
