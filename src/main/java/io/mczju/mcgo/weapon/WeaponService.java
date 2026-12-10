@@ -166,9 +166,9 @@ public final class WeaponService implements Listener {
             // 而是用 use 包刷新一个 tick 窗口，窗口内每 tick 按 fireInterval 补射。
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
-            autoLastUse.put(uuid, now);
-            // use 包约每 5t 一次；12t 足够覆盖网络抖动，松手后也会自然收尾。
-            autoHoldUntil.put(uuid, now + 12L);
+            Long lastUse = autoLastUse.put(uuid, now);
+            long window = lastUse != null && now - lastUse <= 8 ? 6L : 5L;
+            autoHoldUntil.put(uuid, now + window);
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
             startAuto(player, stack, spec);
@@ -182,19 +182,8 @@ public final class WeaponService implements Listener {
     @EventHandler
     public void onStopUsing(PlayerStopUsingItemEvent event) {
         Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        if (autoTasks.containsKey(uuid)) {
-            // 上膛弩每次射击后客户端也可能发 StopUsing；刚开过火时忽略，
-            // 真正松手（距上一发 > 3t）时才停止连发。
-            Integer last = lastShotTick.get(uuid);
-            int now = Bukkit.getCurrentTick();
-            if (last == null || now - last > 3) {
-                stopAuto(uuid);
-            }
-            return;
-        }
         // AUTO 不在这里停：客户端按住时 use 包约每 5t 才来一次，靠 autoHoldUntil 窗口收尾。
-        if (!scoped.remove(uuid)) {
+        if (!scoped.remove(player.getUniqueId())) {
             return;
         }
         ItemStack stack = player.getInventory().getItemInMainHand();
