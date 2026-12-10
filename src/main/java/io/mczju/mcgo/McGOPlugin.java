@@ -79,6 +79,7 @@ public final class McGOPlugin extends JavaPlugin {
     private MapService mapService;
     private GrenadeService grenadeService;
     private RoomBindingService roomBindings;
+    private io.mczju.mcgo.game.supply.SupplyService supplyService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -126,6 +127,8 @@ public final class McGOPlugin extends JavaPlugin {
             getServer().getPluginManager().registerEvents(new BindingWandListener(this), this);
             this.grenadeService = new GrenadeService(this);
             getServer().getPluginManager().registerEvents(grenadeService, this);
+            this.supplyService = new io.mczju.mcgo.game.supply.SupplyService(this);
+            this.supplyService.start();
             getServer().getPluginManager().registerEvents(new ChatService(this), this);
             getServer().getPluginManager().registerEvents(weaponService, this);
             getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
@@ -188,6 +191,9 @@ public final class McGOPlugin extends JavaPlugin {
             }
             if (grenadeService != null) {
                 grenadeService.cleanup(null);
+            }
+            if (supplyService != null) {
+                supplyService.stop();
             }
         } catch (Throwable t) {
             getLogger().warning("关服清理 McGO 实体失败：" + t);
@@ -441,6 +447,17 @@ public final class McGOPlugin extends JavaPlugin {
                                                 player.sendMessage(Component.text("已获得 " + spec.name()));
                                                 return Command.SINGLE_SUCCESS;
                                             })))
+                            .then(Commands.literal("supply")
+                                    .then(Commands.literal("test")
+                                            .executes(context -> supplyTest(context, null))
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> supplyTest(context,
+                                                            StringArgumentType.getString(context, "room")))))
+                                    .then(Commands.literal("clear")
+                                            .executes(context -> supplyClear(context, null))
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> supplyClear(context,
+                                                            StringArgumentType.getString(context, "room"))))))
                             .then(Commands.literal("coins")
                                     .then(Commands.argument("player", StringArgumentType.word())
                                             .then(Commands.argument("amount", IntegerArgumentType.integer(-999_999, 999_999))
@@ -740,5 +757,61 @@ public final class McGOPlugin extends JavaPlugin {
 
     public RoomBindingService roomBindings() {
         return roomBindings;
+    }
+
+    public io.mczju.mcgo.game.supply.SupplyService supply() {
+        return supplyService;
+    }
+
+    /** /mcgoop supply test [room]：手动刷一批补给，用来验点位与拾取。 */
+    private int supplyTest(com.mojang.brigadier.context.CommandContext<io.papermc.paper.command.brigadier.CommandSourceStack> context,
+                           String roomArg) {
+        if (supplyService == null) {
+            context.getSource().getSender().sendMessage(Component.text("补给服务未加载。", NamedTextColor.RED));
+            return Command.SINGLE_SUCCESS;
+        }
+        Player player = player(context.getSource().getSender());
+        String room = roomArg != null ? roomArg : currentRoom(player);
+        if (room == null) {
+            context.getSource().getSender().sendMessage(
+                    Component.text("请进房间后再执行，或指定房间名：/mcgoop supply test <房间>", NamedTextColor.RED));
+            return Command.SINGLE_SUCCESS;
+        }
+        int spawned = supplyService.spawnWave(room, 5);
+        context.getSource().getSender().sendMessage(Component.text(
+                "房间 " + room + " 刷出 " + spawned + " 个补给（点位不足/区块未加载会被跳过）",
+                spawned > 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** /mcgoop supply clear [room]：立刻清掉该房间的补给箱。 */
+    private int supplyClear(com.mojang.brigadier.context.CommandContext<io.papermc.paper.command.brigadier.CommandSourceStack> context,
+                            String roomArg) {
+        if (supplyService == null) {
+            context.getSource().getSender().sendMessage(Component.text("补给服务未加载。", NamedTextColor.RED));
+            return Command.SINGLE_SUCCESS;
+        }
+        Player player = player(context.getSource().getSender());
+        String room = roomArg != null ? roomArg : currentRoom(player);
+        if (room == null) {
+            context.getSource().getSender().sendMessage(
+                    Component.text("请指定房间名：/mcgoop supply clear <房间>", NamedTextColor.RED));
+            return Command.SINGLE_SUCCESS;
+        }
+        int removed = supplyService.cleanup(room);
+        context.getSource().getSender().sendMessage(Component.text(
+                "房间 " + room + " 清理了 " + removed + " 个展示实体", NamedTextColor.GREEN));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private String currentRoom(Player player) {
+        if (player == null) {
+            return null;
+        }
+        var game = new PlayerExt(player).getGame();
+        if (game instanceof McGOGame mcgo && mcgo.getGameRoom() != null) {
+            return mcgo.getGameRoom().getRoomName();
+        }
+        return null;
     }
 }

@@ -1167,6 +1167,9 @@ public final class MatchSession {
         tabCache.clear();
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null) {
+            if (plugin.supply() != null) {
+                plugin.supply().cleanup(room.getRoomName());
+            }
             for (PlayerExt player : players()) {
                 if (!player.player().isOnline()) {
                     continue;

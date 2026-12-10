@@ -48,6 +48,12 @@ public final class RoomBindingService {
     private final JavaPlugin plugin;
     private final File dir;
     private final Map<String, Binding> bindings = new HashMap<>();
+
+    /** 已加载绑定的房间名（补给兜底清理等需要遍历自己管辖的房间）。 */
+    public java.util.Set<String> rooms() {
+        return java.util.Set.copyOf(bindings.keySet());
+    }
+
     private final Map<UUID, Location[]> selections = new HashMap<>();
 
     public RoomBindingService(JavaPlugin plugin) {

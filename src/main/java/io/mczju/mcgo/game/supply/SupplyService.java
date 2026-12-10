@@ -1,0 +1,359 @@
+package io.mczju.mcgo.game.supply;
+
+import com.github.mczjuops.mczjugamecore.MCZJUGameCore;
+import com.github.mczjuops.mczjugamecore.game.AbstractGame;
+import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.McGOGame;
+import io.mczju.mcgo.game.MatchSession;
+import io.mczju.mcgo.map.RoomBindingService;
+import io.mczju.mcgo.weapon.WeaponSpec;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 补给子系统（docs/design/13 §2.4）：
+ * 在房间绑定的 {@code supply} 点上生成「氧化铜箱子」展示实体，玩家走到 1.5 格内自动拾取。
+ *
+ * <p>安全约定：
+ * <ul>
+ *   <li>实体全部带 {@code mcgo:supply} PDC 并登记 {@link SupplyLedger}，**只按 UUID 删自己的实体**；</li>
+ *   <li>重启兜底只在「已绑定的补给点 ±4 格 + PDC」范围内扫，绝不按世界/类型批量删；</li>
+ *   <li>拾取判定只遍历**本局玩家**，不扫世界。</li>
+ * </ul>
+ *
+ * <p>当前阶段（0014）：只做「点位 → 生成 → 走近拾取 → 超时/回合/关服清理」的闭环，
+ * 由 {@code /mcgoop supply test} 手动触发；生化/幽灵的自动刷新由 0015/0016 调 {@link #spawnWave}。
+ */
+public final class SupplyService {
+
+    /** 谁可以捡；0015/0016 会用到 HUMAN / DEFENDER。 */
+    public enum Audience {
+        ANY
+    }
+
+    /** 一个补给箱：两个展示实体 + 内容 + 过期 tick。 */
+    public record Crate(String room, int batch, UUID displayId, UUID textId,
+                        ItemStack item, String label, long expireTick, Audience audience) {
+    }
+
+    private final McGOPlugin plugin;
+    private final NamespacedKey supplyKey;
+    private final SupplyLedger ledger = new SupplyLedger();
+    /** 房间 → 当前箱子。 */
+    private final Map<String, List<Crate>> byRoom = new ConcurrentHashMap<>();
+    /** 暂时删不掉的实体（区块未加载），每秒重试。 */
+    private final List<UUID> pending = new ArrayList<>();
+    private BukkitTask task;
+
+    public SupplyService(McGOPlugin plugin) {
+        this.plugin = plugin;
+        this.supplyKey = new NamespacedKey(plugin, "supply");
+    }
+
+    public void start() {
+        if (task != null) {
+            return;
+        }
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 5L, 5L);
+        // 重启兜底：5 秒后扫一次已绑定的补给点（只扫已加载区块，±4 格 + PDC 归属）。
+        Bukkit.getScheduler().runTaskLater(plugin, this::sweepLoaded, 100L);
+    }
+
+    public void stop() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+        cleanupAll();
+    }
+
+    public SupplyLedger ledger() {
+        return ledger;
+    }
+
+    /**
+     * 在一个房间刷一批补给。
+     *
+     * @param count 最多刷几个（从已绑定的 supply 点里随机取，不重复）
+     * @return 实际生成数量
+     */
+    public int spawnWave(String room, int count) {
+        if (room == null || count <= 0) {
+            return 0;
+        }
+        RoomBindingService.Binding binding = plugin.roomBindings() == null
+                ? null : plugin.roomBindings().get(room);
+        if (binding == null) {
+            return 0;
+        }
+        List<Location> points = new ArrayList<>(binding.spawns("supply"));
+        if (points.isEmpty()) {
+            return 0;
+        }
+        int amount = Math.min(count, points.size());
+        List<Integer> picked = SupplyPicker.pickIndices(points.size(), amount);
+        List<Crate> crates = byRoom.computeIfAbsent(room, key -> new ArrayList<>());
+        int batch = nextBatch(room);
+        long expire = Bukkit.getCurrentTick() + 20L * 30L;
+        int spawned = 0;
+        for (int index : picked) {
+            Location point = points.get(index);
+            World world = point.getWorld();
+            if (world == null || !world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4)) {
+                // 区块没加载就不生成（不为补给主动加载区块）。
+                continue;
+            }
+            ItemStack item = randomItem(room);
+            if (item == null) {
+                continue;
+            }
+            String label = labelOf(item);
+            Location base = point.clone().add(0, 0.4, 0);
+            String tag = room + "|" + batch;
+            BlockDisplay display = world.spawn(base, BlockDisplay.class, entity -> {
+                entity.setBlock(crateBlock());
+                entity.setBillboard(Display.Billboard.CENTER);
+                entity.setPersistent(false);
+                entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
+            });
+            TextDisplay text = world.spawn(base.clone().add(0, 1.0, 0), TextDisplay.class, entity -> {
+                entity.text(Component.text(label, NamedTextColor.AQUA));
+                entity.setBillboard(Display.Billboard.CENTER);
+                entity.setPersistent(false);
+                entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
+            });
+            crates.add(new Crate(room, batch, display.getUniqueId(), text.getUniqueId(),
+                    item, label, expire, Audience.ANY));
+            ledger.register(display.getUniqueId(), tag);
+            ledger.register(text.getUniqueId(), tag);
+            spawned++;
+        }
+        return spawned;
+    }
+
+    /** 删掉某房间的所有补给箱（回合结束 / 对局结束 / 中止）。 */
+    public int cleanup(String room) {
+        List<Crate> crates = byRoom.remove(room);
+        if (crates == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (Crate crate : crates) {
+            removed += removeEntity(crate.displayId());
+            removed += removeEntity(crate.textId());
+        }
+        return removed;
+    }
+
+    public void cleanupAll() {
+        int removed = 0;
+        for (String room : new ArrayList<>(byRoom.keySet())) {
+            removed += cleanup(room);
+        }
+        pending.clear();
+        ledger.clear();
+        if (removed > 0) {
+            plugin.getLogger().info("补给清理：删除 " + removed + " 个展示实体");
+        }
+    }
+
+    public int activeCrates() {
+        return byRoom.values().stream().mapToInt(List::size).sum();
+    }
+
+    // ------------------------------------------------------------------
+
+    private void tick() {
+        long now = Bukkit.getCurrentTick();
+        for (Map.Entry<String, List<Crate>> entry : byRoom.entrySet()) {
+            List<Crate> crates = entry.getValue();
+            MatchSession session = sessionOf(entry.getKey());
+            for (Crate crate : new ArrayList<>(crates)) {
+                if (now >= crate.expireTick()) {
+                    removeCrate(crates, crate);
+                    continue;
+                }
+                if (session == null) {
+                    continue;
+                }
+                Player picker = findPicker(session, crate);
+                if (picker != null) {
+                    give(picker, crate);
+                    removeCrate(crates, crate);
+                }
+            }
+        }
+        retryPending();
+    }
+
+    private Player findPicker(MatchSession session, Crate crate) {
+        if (crate.audience() != Audience.ANY) {
+            return null;
+        }
+        Entity display = Bukkit.getEntity(crate.displayId());
+        if (display == null) {
+            return null;
+        }
+        Location center = display.getLocation();
+        for (var ext : session.players()) {
+            Player player = ext.player();
+            if (player == null || !player.isOnline() || player.isDead()) {
+                continue;
+            }
+            if (player.getWorld() != center.getWorld()) {
+                continue;
+            }
+            if (player.getLocation().distanceSquared(center) <= 1.5 * 1.5) {
+                return player;
+            }
+        }
+        return null;
+    }
+
+    private void give(Player player, Crate crate) {
+        ItemStack item = crate.item().clone();
+        var items = plugin.weaponService() == null ? null : plugin.weaponService().items();
+        if (items != null && items.isWeapon(item)) {
+            // 生化/幽灵都是「换主武器」：直接替换 1 号槽，旧枪删除（不掉落）。
+            player.getInventory().setItem(0, item);
+        } else {
+            player.getInventory().addItem(item);
+        }
+        player.sendActionBar(Component.text("拾取：" + crate.label(), NamedTextColor.AQUA));
+        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ITEM_PICKUP, 0.6f, 1.4f);
+    }
+
+    private void removeCrate(List<Crate> crates, Crate crate) {
+        crates.remove(crate);
+        int removed = removeEntity(crate.displayId()) + removeEntity(crate.textId());
+        if (removed < 2) {
+            // 有实体没删掉：留给 pending 重试，宁可多试也不留残骸。
+            pending.add(crate.displayId());
+            pending.add(crate.textId());
+        }
+    }
+
+    private int removeEntity(UUID uuid) {
+        Entity entity = Bukkit.getEntity(uuid);
+        if (entity == null) {
+            return 0;
+        }
+        entity.remove();
+        ledger.unregister(uuid);
+        return 1;
+    }
+
+    private void retryPending() {
+        if (pending.isEmpty()) {
+            return;
+        }
+        for (UUID uuid : new ArrayList<>(pending)) {
+            Entity entity = Bukkit.getEntity(uuid);
+            if (entity != null) {
+                entity.remove();
+                pending.remove(uuid);
+                ledger.unregister(uuid);
+            }
+        }
+        if (pending.size() > 100) {
+            plugin.getLogger().warning("补给箱有 " + pending.size() + " 个实体删不掉，检查区块加载状态");
+            pending.clear();
+        }
+    }
+
+    /** 重启兜底：已绑定补给点 ±4 格 + PDC 归属，只删自己的展示实体。 */
+    public int sweepLoaded() {
+        if (plugin.roomBindings() == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (String room : plugin.roomBindings().rooms()) {
+            RoomBindingService.Binding binding = plugin.roomBindings().get(room);
+            if (binding == null) {
+                continue;
+            }
+            for (Location point : binding.spawns("supply")) {
+                World world = point.getWorld();
+                if (world == null || !world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4)) {
+                    continue;
+                }
+                for (Entity entity : point.getNearbyEntities(4, 4, 4)) {
+                    if (entity.getPersistentDataContainer().has(supplyKey, PersistentDataType.STRING)) {
+                        entity.remove();
+                        removed++;
+                    }
+                }
+            }
+        }
+        if (removed > 0) {
+            plugin.getLogger().info("补给兜底清理：删除 " + removed + " 个残留展示实体");
+        }
+        return removed;
+    }
+
+    private MatchSession sessionOf(String room) {
+        AbstractGame game = MCZJUGameCore.getGameManager().getGame(McGOGame.ID, room);
+        return game instanceof McGOGame mcgo ? mcgo.session() : null;
+    }
+
+    private int nextBatch(String room) {
+        List<Crate> crates = byRoom.get(room);
+        return crates == null ? 1 : crates.stream().mapToInt(Crate::batch).max().orElse(0) + 1;
+    }
+
+    private BlockData crateBlock() {
+        for (String name : new String[]{"OXIDIZED_COPPER_CHEST", "COPPER_CHEST", "CHEST"}) {
+            Material material = Material.matchMaterial(name);
+            if (material != null && material.isBlock()) {
+                return material.createBlockData();
+            }
+        }
+        return Material.CHEST.createBlockData();
+    }
+
+    private ItemStack randomItem(String room) {
+        if (plugin.weapons() == null || plugin.weaponService() == null) {
+            return null;
+        }
+        List<WeaponSpec> pool = new ArrayList<>();
+        for (String id : new String[]{"quartz191", "creeper47", "mace1", "awither", "bridgekeeper"}) {
+            WeaponSpec spec = plugin.weapons().weapon(id);
+            if (spec != null) {
+                pool.add(spec);
+            }
+        }
+        if (pool.isEmpty()) {
+            return null;
+        }
+        WeaponSpec spec = pool.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(pool.size()));
+        return plugin.weaponService().items().createWeapon(spec, spec.magazine(), false);
+    }
+
+    private String labelOf(ItemStack item) {
+        if (item.getItemMeta() != null && item.getItemMeta().hasDisplayName()) {
+            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                    .serialize(item.getItemMeta().displayName());
+        }
+        return item.getType().name();
+    }
+}
