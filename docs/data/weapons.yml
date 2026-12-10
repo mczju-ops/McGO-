@@ -276,9 +276,9 @@ weapons:
 
   mace1:
     name: "Mace-1"
-    description: "最昂贵的消音突击步枪，轻便且精准"
+    description: "昂贵的消音突击步枪，轻便且精准"
     category: RIFLE
-    price: 4500
+    price: 3500
     damage: 13
     headshot: 2.0
     magazine: 30
