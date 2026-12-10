@@ -47,7 +47,12 @@ public final class RoomSettingsMenu {
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到队伍面板"));
 
-        inventory.setItem(10, GuiItems.button(Material.IRON_SWORD, "模式", NamedTextColor.WHITE,
+        boolean modeLocked = game.session() != null && game.session().isFfa()
+                && game.session().phase() == io.mczju.mcgo.game.MatchPhase.LIVE;
+        inventory.setItem(10, modeLocked
+                ? GuiItems.button(Material.BARRIER, "模式（对局中锁定）", NamedTextColor.RED,
+                "当前  " + modeName(room.mode), "FFA 对局中不能切换模式")
+                : GuiItems.button(Material.IRON_SWORD, "模式", NamedTextColor.WHITE,
                 "当前  " + modeName(room.mode), "点击切换 FFA / TDM / 爆破"));
         inventory.setItem(11, GuiItems.button(Material.DIAMOND_SWORD, "获胜局数", NamedTextColor.WHITE,
                 "当前  " + room.winRounds + "（总回合 " + (room.winRounds * 2 - 1) + "）",
@@ -110,6 +115,11 @@ public final class RoomSettingsMenu {
                 || (game.session() != null
                 && game.session().phase() != io.mczju.mcgo.game.MatchPhase.WAITING))) {
             player.sendMessage(Component.text("对局进行中不能改设置。", NamedTextColor.RED));
+            return;
+        }
+        if (slot == 10 && game.session() != null && game.session().isFfa()
+                && game.session().phase() == io.mczju.mcgo.game.MatchPhase.LIVE) {
+            player.sendMessage(Component.text("个人死斗对局中不能切换模式。", NamedTextColor.RED));
             return;
         }
         switch (slot) {

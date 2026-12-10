@@ -167,8 +167,8 @@ public final class WeaponService implements Listener {
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
             autoLastUse.put(uuid, now);
-            // 实验：窗口缩到 2t，贴近单次 use 包，观察连发手感。
-            long window = 2L;
+            // 实验：窗口缩到 1t。
+            long window = 1L;
             autoHoldUntil.put(uuid, now + window);
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
