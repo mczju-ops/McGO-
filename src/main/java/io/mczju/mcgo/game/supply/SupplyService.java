@@ -46,9 +46,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class SupplyService {
 
-    /** 谁可以捡；0015/0016 会用到 HUMAN / DEFENDER。 */
+    /** 谁可以捡；AI: 0015 生化用 HUMAN，0016 幽灵用 DEFENDER。 */
     public enum Audience {
-        ANY
+        ANY,
+        /** 只有生化的人类能捡（僵尸走过不触发）。 */
+        HUMAN,
+        /** 只有幽灵的防守方能捡。 */
+        DEFENDER
     }
 
     /** 一个补给箱：两个展示实体 + 内容 + 过期 tick + 所在方块。 */
@@ -92,13 +96,18 @@ public final class SupplyService {
         return ledger;
     }
 
+    public int spawnWave(String room, int count) {
+        return spawnWave(room, count, Audience.ANY);
+    }
+
     /**
      * 在一个房间刷一批补给。
      *
-     * @param count 最多刷几个（从已绑定的 supply 点里随机取，不重复）
+     * @param count    最多刷几个（从已绑定的 supply 点里随机取，不重复）
+     * @param audience 谁能捡
      * @return 实际生成数量
      */
-    public int spawnWave(String room, int count) {
+    public int spawnWave(String room, int count, Audience audience) {
         if (room == null || count <= 0) {
             return 0;
         }
@@ -153,7 +162,7 @@ public final class SupplyService {
                 entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
             });
             crates.add(new Crate(room, batch, display.getUniqueId(), text.getUniqueId(),
-                    item, label, expire, Audience.ANY, bx, by, bz));
+                    item, label, expire, audience, bx, by, bz));
             ledger.register(display.getUniqueId(), tag);
             ledger.register(text.getUniqueId(), tag);
             spawned++;
@@ -229,13 +238,13 @@ public final class SupplyService {
     }
 
     private Player findPicker(MatchSession session, Crate crate) {
-        if (crate.audience() != Audience.ANY) {
-            return null;
-        }
         // 只有「脚踩在绑定那一格」才拾取（不再用 1.5 格半径，否则隔着一格也能捡）。
         for (var ext : session.players()) {
             Player player = ext.player();
             if (player == null || !player.isOnline() || player.isDead()) {
+                continue;
+            }
+            if (!allowed(session, crate.audience(), player.getUniqueId())) {
                 continue;
             }
             Location feet = player.getLocation();
@@ -245,6 +254,15 @@ public final class SupplyService {
             }
         }
         return null;
+    }
+
+    /** 阵营过滤：生化只有人类能捡；幽灵只有防守方能捡。 */
+    private boolean allowed(MatchSession session, Audience audience, UUID uuid) {
+        return switch (audience) {
+            case ANY -> true;
+            case HUMAN -> session.isBio() && !session.isZombie(uuid) && !session.isBioEliminated(uuid);
+            case DEFENDER -> !session.isBio();
+        };
     }
 
     private void give(Player player, Crate crate) {

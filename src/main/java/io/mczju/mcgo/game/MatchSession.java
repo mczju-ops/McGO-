@@ -2126,6 +2126,27 @@ public final class MatchSession {
         refreshTab();
     }
 
+    /** 生化个人排名（1 起；未上榜给人数）。 */
+    private int bioRankOf(UUID uuid) {
+        Map<UUID, Integer> ranks = bioRanks(players());
+        Integer rank = ranks.get(uuid);
+        return rank == null ? players().size() : rank;
+    }
+
+    /** 侧边栏的「下次补给」提示：60 秒 / 120 秒两批。 */
+    private String bioSupplyHint() {
+        if (phase != MatchPhase.LIVE) {
+            return "补给：进入战斗后刷新";
+        }
+        if (bioSecondsLeft > 120) {
+            return "下次补给 " + formatSeconds(bioSecondsLeft - 120);
+        }
+        if (bioSecondsLeft > 60) {
+            return "下次补给 " + formatSeconds(bioSecondsLeft - 60);
+        }
+        return "补给已全部刷新";
+    }
+
     /** 每 20t 刷一次 Tab：行内容变了才重发 playerListName，页眉页脚每轮都发（含倒计时信息）。 */
     private void refreshTab() {
         if (phase == MatchPhase.ENDED) {
@@ -2327,6 +2348,31 @@ public final class MatchSession {
 
     private List<Component> buildSidebarLines(UUID uuid) {
         List<Component> lines = new ArrayList<>();
+        if (isBio()) {
+            int humans = bioAliveHumans().size();
+            int zombies = bioAliveZombies().size();
+            lines.add(Component.text("人类 ", NamedTextColor.WHITE)
+                    .append(Component.text(humans, NamedTextColor.GREEN))
+                    .append(Component.text("   :   ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text(zombies, NamedTextColor.RED))
+                    .append(Component.text(" 僵尸", NamedTextColor.DARK_GREEN)));
+            lines.add(Component.text("第 " + roundNumber + " / " + bioTotalRounds() + " 回合",
+                    NamedTextColor.GRAY));
+            lines.add(Sidebar.divider());
+            boolean out = bioEliminated.contains(uuid);
+            boolean zombie = bioZombies.contains(uuid);
+            lines.add(Component.text(out ? "你是 已出局（观战）" : zombie ? "你是 僵尸" : "你是 人类",
+                    out ? NamedTextColor.GRAY : zombie ? NamedTextColor.GREEN : NamedTextColor.WHITE));
+            lines.add(Component.text("积分 " + pointsOf(uuid) + " · 第 " + bioRankOf(uuid) + " 名",
+                    NamedTextColor.GOLD));
+            lines.add(Sidebar.divider());
+            lines.add(Component.text(phase == MatchPhase.PREP
+                            ? "感染倒计时 " + formatSeconds(bioSecondsLeft)
+                            : "本回合剩余 " + formatSeconds(bioSecondsLeft),
+                    phase == MatchPhase.PREP ? NamedTextColor.YELLOW : NamedTextColor.WHITE));
+            lines.add(Component.text(bioSupplyHint(), NamedTextColor.AQUA));
+            return lines;
+        }
         if (isFfa()) {
             lines.add(tr("match.sidebar.kill", "kills", String.valueOf(killsOf(uuid))));
             lines.add(Sidebar.divider());
@@ -2574,7 +2620,8 @@ public final class MatchSession {
         if (bioSecondsLeft == 120 || bioSecondsLeft == 60) {
             McGOPlugin plugin = McGOPlugin.getInstance();
             if (plugin != null && plugin.supply() != null) {
-                plugin.supply().spawnWave(room.getRoomName(), 5);
+                plugin.supply().spawnWave(room.getRoomName(), 5,
+                        io.mczju.mcgo.game.supply.SupplyService.Audience.HUMAN);
             }
         }
         if (bioSecondsLeft <= 0) {
@@ -2816,27 +2863,43 @@ public final class MatchSession {
 
     private void finishBioMatch() {
         phase = MatchPhase.ENDED;
-        Player best = null;
-        int bestPoints = -1;
+        List<BioScore> scores = bioScores();
+        BioScore winner = scores.isEmpty() ? null : scores.get(0);
+        String winnerName = winner == null ? "无人" : winner.name();
+        int bestPoints = winner == null ? 0 : winner.points();
         for (PlayerExt ext : players()) {
-            int points = pointsOf(ext.getUniqueId());
-            if (points > bestPoints) {
-                bestPoints = points;
-                best = ext.player();
+            Player player = ext.player();
+            if (player == null || !player.isOnline()) {
+                continue;
             }
-        }
-        String winner = best == null ? "无人" : best.getName();
-        for (PlayerExt ext : players()) {
-            ext.player().showTitle(Title.title(Component.text("生化结束", NamedTextColor.GOLD),
-                    Component.text(winner + " 获胜（" + Math.max(0, bestPoints) + " 分）", NamedTextColor.WHITE),
+            player.showTitle(Title.title(Component.text("生化结束", NamedTextColor.GOLD),
+                    Component.text(winnerName + " 获胜（" + bestPoints + " 分）", NamedTextColor.WHITE),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(3000), Duration.ofMillis(500))));
-        }
-        McGOPlugin plugin = McGOPlugin.getInstance();
+            io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
+                    io.mczju.mcgo.ui.McGoMenuHolder.Type.BIO_RESULT, game, room);
+            io.mczju.mcgo.ui.BioResultMenu.open(player, holder, scores, bioTotalRounds());
+        }        McGOPlugin plugin = McGOPlugin.getInstance();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (plugin != null && plugin.isEnabled()) {
                 com.github.mczjuops.mczjugamecore.MCZJUGameCore.getGameManager().endGame(game);
             }
         }, 20L * 15);
+    }
+
+    /** 生化成绩单：按积分降序（并列按名字），供结算界面使用。 */
+    public record BioScore(UUID uuid, String name, int points, int kills, boolean zombie, boolean eliminated) {
+    }
+
+    public List<BioScore> bioScores() {
+        List<BioScore> list = new ArrayList<>();
+        for (PlayerExt ext : players()) {
+            UUID uuid = ext.getUniqueId();
+            list.add(new BioScore(uuid, ext.getName(), pointsOf(uuid), killsOf(uuid),
+                    bioZombies.contains(uuid), bioEliminated.contains(uuid)));
+        }
+        list.sort(Comparator.comparingInt(BioScore::points).reversed()
+                .thenComparing(BioScore::name));
+        return list;
     }
 
     private Location bioSpawn(Player player) {
