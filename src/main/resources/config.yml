@@ -7,9 +7,9 @@ combat:
   recoil-enabled: false
   # 散布半角（度）；0 = 完全精准。
   spread:
-    small: 0.35
-    medium: 0.70
-    large: 1.30
+    small: 1.05
+    medium: 2.10
+    large: 3.90
 lobby:
   world: lobby
   spawn:

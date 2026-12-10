@@ -548,13 +548,13 @@ public final class WeaponService implements Listener {
             return 0.0;
         }
         if ("creeper47".equals(id) || "quartz191".equals(id) || "him416c".equals(id)) {
-            return plugin.getConfig().getDouble("combat.spread.medium", 0.70);
+            return plugin.getConfig().getDouble("combat.spread.medium", 2.10);
         }
         if ("piggod".equals(id) || "nether".equals(id) || "SMG".equals(category)) {
-            return plugin.getConfig().getDouble("combat.spread.large", 1.30);
+            return plugin.getConfig().getDouble("combat.spread.large", 3.90);
         }
         if ("PISTOL".equals(category) || "RIFLE".equals(category)) {
-            return plugin.getConfig().getDouble("combat.spread.small", 0.35);
+            return plugin.getConfig().getDouble("combat.spread.small", 1.05);
         }
         return 0.0;
     }
