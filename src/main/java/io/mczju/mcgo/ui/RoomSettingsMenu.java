@@ -1,5 +1,6 @@
 package io.mczju.mcgo.ui;
 
+import com.github.mczjuops.mczjugamecore.MCZJUGameCore;
 import com.github.mczjuops.mczjugamecore.game.GameState;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
@@ -61,6 +62,8 @@ public final class RoomSettingsMenu {
                 "当前  " + (Boolean.TRUE.equals(room.autoBalance) ? "开" : "关"), "点击切换"));
         inventory.setItem(15, GuiItems.button(Material.MAP, "地图（只读）", NamedTextColor.YELLOW,
                 "当前  " + room.mapId, "地图与房间绑定，测试时再配置"));
+        inventory.setItem(22, GuiItems.button(Material.BARRIER, "结束游戏", NamedTextColor.RED,
+                "仅房主可用", "结束当前对局，房间回到等待状态"));
 
         if (locked) {
             for (int slot : new int[]{10, 11, 12, 13, 14}) {
@@ -86,6 +89,20 @@ public final class RoomSettingsMenu {
         if (slot == 8) {
             player.closeInventory();
             TeamMenu.open(player, game);
+            return;
+        }
+        if (slot == 22) {
+            if (game.session() == null || !game.session().isOwner(player.getUniqueId())
+                    && !player.hasPermission("mcgo.admin")) {
+                player.sendMessage(Component.text("只有房主能结束游戏。", NamedTextColor.RED));
+                return;
+            }
+            if (game.getState() == GameState.RUNNING) {
+                player.closeInventory();
+                MCZJUGameCore.getGameManager().endGame(game);
+            } else {
+                player.sendMessage(Component.text("当前没有进行中的游戏。", NamedTextColor.YELLOW));
+            }
             return;
         }
         boolean ffaLive = game.session() != null && game.session().isFfa();

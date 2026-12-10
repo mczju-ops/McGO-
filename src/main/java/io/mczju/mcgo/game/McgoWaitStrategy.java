@@ -1,10 +1,7 @@
 package io.mczju.mcgo.game;
 
-import com.github.mczjuops.mczjugamecore.game.GameState;
 import com.github.mczjuops.mczjugamecore.game.strategy.wait.DefaultGameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
-import io.mczju.mcgo.McGOPlugin;
-import org.bukkit.Bukkit;
 
 /**
  * McGO 的加入策略：
@@ -35,16 +32,7 @@ public final class McgoWaitStrategy extends DefaultGameWaitStrategy {
         if (session != null) {
             session.onJoin(player);
         }
-        McGOPlugin plugin = McGOPlugin.getInstance();
-        if (session != null && session.isFfa() && game.getState() == GameState.WAITING
-                && plugin != null && plugin.isEnabled()) {
-            // 不能在本 tick 直接 startGame（MGC 还在 join 流程里），下一 tick 再开。
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (game.getState() == GameState.WAITING) {
-                    startGame();
-                }
-            });
-        }
+        // FFA 也走 WAITING → 房主主动开始 → COUNTDOWN，不再首人进房自动开局。
         return true;
     }
 

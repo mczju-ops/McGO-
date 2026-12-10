@@ -166,11 +166,12 @@ public final class WeaponService implements Listener {
             // 而是用 use 包刷新一个 tick 窗口，窗口内每 tick 按 fireInterval 补射。
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
-            Long lastUse = autoLastUse.put(uuid, now);
-            long window = lastUse != null && now - lastUse <= 8 ? 6L : 5L;
-            autoHoldUntil.put(uuid, now + window);
-            event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
-            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+            autoLastUse.put(uuid, now);
+            // 上膛弩按住时客户端会抢回原版拉弦；拒绝 use 保持纯服务端连发，
+            // 用足够长的窗口覆盖一整匣，直到左键/换枪/换弹/空仓才停止。
+            autoHoldUntil.put(uuid, now + 200L);
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
             startAuto(player, stack, spec);
         } else {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);

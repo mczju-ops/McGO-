@@ -56,12 +56,8 @@ public final class TeamMenu {
         // 第 0 行：唯一一组出口 + 操作按钮。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
         inventory.setItem(1, GuiItems.button(Material.RED_DYE, "换边", NamedTextColor.WHITE, "红队 ↔ 蓝队"));
-        inventory.setItem(2, GuiItems.button(
-                session.isReady(player.getUniqueId()) ? Material.LIME_DYE : Material.GRAY_DYE,
-                session.isReady(player.getUniqueId()) ? "已准备" : "准备",
-                NamedTextColor.WHITE, "点击切换准备状态"));
+        // 2/4 留空：准备与平衡分队按钮按用户要求移除。
         inventory.setItem(3, GuiItems.button(Material.COMPASS, "随机分队", NamedTextColor.WHITE, "打乱当前队伍"));
-        inventory.setItem(4, GuiItems.button(Material.ANVIL, "平衡分队", NamedTextColor.WHITE, "把人数差压到 1 以内"));
         inventory.setItem(5, GuiItems.button(
                 session.isOwner(player.getUniqueId()) ? Material.LIME_CONCRETE : Material.GRAY_CONCRETE,
                 "开始对局", NamedTextColor.GREEN, "仅房主可用"));
@@ -149,16 +145,8 @@ public final class TeamMenu {
                 session.switchTeam(player.getUniqueId());
                 open(player, game);
             }
-            case 2 -> {
-                session.toggleReady(player.getUniqueId());
-                open(player, game);
-            }
             case 3 -> {
                 session.randomizeTeams();
-                open(player, game);
-            }
-            case 4 -> {
-                session.balanceTeams();
                 open(player, game);
             }
             case 5 -> {

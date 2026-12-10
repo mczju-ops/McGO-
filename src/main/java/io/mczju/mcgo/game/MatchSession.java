@@ -551,10 +551,6 @@ public final class MatchSession {
         if (phase == MatchPhase.LIVE || phase == MatchPhase.COUNTDOWN) {
             return;
         }
-        if (isFfa()) {
-            beginLive();
-            return;
-        }
         if (isDefuse()) {
             startDefuse();
             return;
