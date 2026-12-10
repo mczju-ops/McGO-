@@ -1,0 +1,160 @@
+package io.mczju.mcgo.game.ghost;
+
+import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.MatchSession;
+import io.mczju.mcgo.game.mode.Mode;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleSprintEvent;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 幽灵模式的隐身（docs/design/13 §4.4）。
+ *
+ * <p>硬约束：**不用无限 INVISIBILITY 药水**（会写进 playerdata，restoreSnapshot 不清 → 永久隐身）。
+ * 用 {@code player.setInvisible(true)} 的会话级状态，并在退出/死亡/回合结束/关服四条链显式还原。
+ *
+ * <p>破绽：疾跑显形、受伤显形（1 秒），停下/1 秒后自动恢复。
+ */
+public final class GhostService implements Listener {
+
+    private final McGOPlugin plugin;
+    /** 当前处于隐身的进攻方。 */
+    private final Set<UUID> tracked = ConcurrentHashMap.newKeySet();
+    /** 显形截止 tick（受伤/疾跑后 1 秒）。 */
+    private final Map<UUID, Long> revealedUntil = new ConcurrentHashMap<>();
+    private BukkitTask task;
+
+    public GhostService(McGOPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /** 回合开始：进攻方隐身、防守方显形，并确保 tick 任务在跑。 */
+    public void beginRound(MatchSession session) {
+        if (session == null || session.modeType() != Mode.GHOST) {
+            return;
+        }
+        for (var ext : session.players()) {
+            Player player = ext.player();
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (session.isAttacker(ext.getUniqueId())) {
+                tracked.add(ext.getUniqueId());
+                player.setInvisible(true);
+            } else {
+                tracked.remove(ext.getUniqueId());
+                player.setInvisible(false);
+            }
+        }
+        if (task == null) {
+            task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 10L, 5L);
+        }
+    }
+
+    /** 每回合装备：进攻方只发刀、防守方补拆弹器。 */
+    public void prepare(Player player, MatchSession session) {
+        if (player == null || session == null || session.modeType() != Mode.GHOST) {
+            return;
+        }
+        if (session.isAttacker(player.getUniqueId())) {
+            GhostKit.applyAttacker(plugin, player);
+            player.setInvisible(true);
+            tracked.add(player.getUniqueId());
+        } else {
+            GhostKit.applyDefender(plugin, session, player);
+            player.setInvisible(false);
+            tracked.remove(player.getUniqueId());
+        }
+    }
+
+    public void onDeath(Player player) {
+        if (player == null) {
+            return;
+        }
+        revealedUntil.remove(player.getUniqueId());
+        tracked.remove(player.getUniqueId());
+        player.setInvisible(false);
+    }
+
+    public void forget(Player player) {
+        if (player == null) {
+            return;
+        }
+        revealedUntil.remove(player.getUniqueId());
+        tracked.remove(player.getUniqueId());
+        player.setInvisible(false);
+    }
+
+    /** 回合结束 / 对局结束：所有人显形并停任务。 */
+    public void endRound(MatchSession session) {
+        for (UUID uuid : tracked) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                player.setInvisible(false);
+            }
+        }
+        tracked.clear();
+        revealedUntil.clear();
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+    }
+
+    public void shutdown() {
+        endRound(null);
+    }
+
+    private void tick() {
+        if (tracked.isEmpty()) {
+            return;
+        }
+        long now = Bukkit.getCurrentTick();
+        for (UUID uuid : tracked) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                tracked.remove(uuid);
+                continue;
+            }
+            boolean reveal = GhostReveal.shouldReveal(player.isSprinting(),
+                    revealedUntil.getOrDefault(uuid, 0L), now);
+            player.setInvisible(!reveal);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player player && tracked.contains(player.getUniqueId())) {
+            // 受伤显形 1 秒，给防守方一个反馈窗口。
+            revealedUntil.put(player.getUniqueId(), Bukkit.getCurrentTick() + 20L);
+            player.setInvisible(false);
+        }
+    }
+
+    @EventHandler
+    public void onSprint(PlayerToggleSprintEvent event) {
+        if (!tracked.contains(event.getPlayer().getUniqueId())) {
+            return;
+        }
+        if (event.isSprinting()) {
+            revealedUntil.put(event.getPlayer().getUniqueId(), Bukkit.getCurrentTick() + 20L);
+            event.getPlayer().setInvisible(false);
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        forget(event.getPlayer());
+    }
+}

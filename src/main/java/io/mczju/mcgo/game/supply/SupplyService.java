@@ -108,6 +108,13 @@ public final class SupplyService {
      * @return 实际生成数量
      */
     public int spawnWave(String room, int count, Audience audience) {
+        return spawnWave(room, count, audience, 20 * 30);
+    }
+
+    /**
+     * @param ttlTicks 存活 tick；{@code <= 0} 表示存活到本回合结束（幽灵：整回合不消失）
+     */
+    public int spawnWave(String room, int count, Audience audience, int ttlTicks) {
         if (room == null || count <= 0) {
             return 0;
         }
@@ -124,7 +131,7 @@ public final class SupplyService {
         List<Integer> picked = SupplyPicker.pickIndices(points.size(), amount);
         List<Crate> crates = byRoom.computeIfAbsent(room, key -> new ArrayList<>());
         int batch = nextBatch(room);
-        long expire = Bukkit.getCurrentTick() + 20L * 30L;
+        long expire = ttlTicks <= 0 ? Long.MAX_VALUE / 4 : Bukkit.getCurrentTick() + ttlTicks;
         int spawned = 0;
         for (int index : picked) {
             Location point = points.get(index);
@@ -261,7 +268,7 @@ public final class SupplyService {
         return switch (audience) {
             case ANY -> true;
             case HUMAN -> session.isBio() && !session.isZombie(uuid) && !session.isBioEliminated(uuid);
-            case DEFENDER -> !session.isBio();
+            case DEFENDER -> session.isGhost() && !session.isAttacker(uuid);
         };
     }
 

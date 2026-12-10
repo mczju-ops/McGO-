@@ -185,8 +185,22 @@ public final class MatchSession {
         return modeType == Mode.TDM;
     }
 
+    /**
+     * 爆破与幽灵共用同一套回合骨架（PREP → LIVE → 下包/拆包 → ROUND_END → 半场交换）。
+     * 幽灵只在装备、隐身、补给上有差异，所以这里把 GHOST 也算作「爆破形态」。
+     */
     public boolean isDefuse() {
-        return modeType == Mode.DEFUSE;
+        return modeType == Mode.DEFUSE || modeType == Mode.GHOST;
+    }
+
+    public boolean isGhost() {
+        return modeType == Mode.GHOST;
+    }
+
+    /** 本回合是否为进攻侧（只跟 attackTeam 有关，与红蓝队颜色解耦）。 */
+    public boolean isAttacker(UUID uuid) {
+        TeamColor team = teams.get(uuid);
+        return team != null && team == attackTeam;
     }
 
     public boolean canBuy() {
@@ -780,7 +794,7 @@ public final class MatchSession {
                                     Component.text("准备 " + seconds + "s", NamedTextColor.GRAY),
                                     Title.Times.times(Duration.ZERO, Duration.ofMillis(1200),
                                             Duration.ofMillis(200))));
-                            io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+                            openPrepBuy(player);
                         }
                     }, 2L);
                     continue;
@@ -796,7 +810,7 @@ public final class MatchSession {
                                 + seconds + "s", NamedTextColor.GRAY),
                         Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(200))
                 ));
-                io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+                openPrepBuy(player);
             }
             // 等死亡玩家完成 respawn 后再发炸弹/占位符，避免携带者被当成“已死亡”跳过。
             if (plugin.bombService() != null) {
@@ -806,6 +820,12 @@ public final class MatchSession {
                         updateSidebar();
                     }
                 }, 2L);
+            }
+            if (isGhost() && plugin.supply() != null) {
+                // 幽灵：每回合 PREP 刷 5 份，只有防守方能捡，整回合不消失。
+                plugin.supply().cleanup(room.getRoomName());
+                plugin.supply().spawnWave(room.getRoomName(), 5,
+                        io.mczju.mcgo.game.supply.SupplyService.Audience.DEFENDER, 0);
             }
             updateSidebar();
         }, 1L);
@@ -848,6 +868,15 @@ public final class MatchSession {
         return promoted;
     }
 
+    /** 准备阶段弹购买界面；幽灵模式完全禁止购买（13 §4.3）。 */
+    private void openPrepBuy(Player player) {
+        if (isGhost()) {
+            player.sendMessage(Component.text("幽灵模式不提供购买", NamedTextColor.RED));
+            return;
+        }
+        io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+    }
+
     private void beginRound() {
         if (phase != MatchPhase.PREP && phase != MatchPhase.OVERTIME_PREP) {
             return;
@@ -875,6 +904,12 @@ public final class MatchSession {
                     player.player().teleport(spawn);
                 }
                 markSpawnProtected(player.getUniqueId(), 30);
+            }
+        }
+        if (isGhost()) {
+            McGOPlugin ghostPlugin = McGOPlugin.getInstance();
+            if (ghostPlugin != null && ghostPlugin.ghost() != null) {
+                ghostPlugin.ghost().beginRound(this);
             }
         }
         for (PlayerExt player : players()) {
@@ -910,6 +945,12 @@ public final class MatchSession {
     }
 
     public void onDefuseDeath(Player victim) {
+        if (isGhost()) {
+            McGOPlugin ghostPlugin = McGOPlugin.getInstance();
+            if (ghostPlugin != null && ghostPlugin.ghost() != null) {
+                ghostPlugin.ghost().onDeath(victim);
+            }
+        }
         if (!isDefuse() || phase != MatchPhase.LIVE) {
             return;
         }
@@ -950,6 +991,9 @@ public final class MatchSession {
         phase = MatchPhase.ROUND_END;
         phaseDeadlineTick = Bukkit.getCurrentTick() + ROUND_END_SECONDS * 20L;
         McGOPlugin current = McGOPlugin.getInstance();
+        if (isGhost() && current != null && current.ghost() != null) {
+            current.ghost().endRound(this);
+        }
         if (current != null && current.bombService() != null) {
             current.bombService().cleanup(this);
         }
@@ -1363,6 +1407,10 @@ public final class MatchSession {
         }
         tabCache.remove(uuid);
         resetTab(player.player());
+        McGOPlugin leavePlugin = McGOPlugin.getInstance();
+        if (leavePlugin != null && leavePlugin.ghost() != null) {
+            leavePlugin.ghost().forget(player.player());
+        }
         rewardFfaOnLeave(uuid);
         restoreSnapshot(player.player());
         List<PlayerExt> remaining = players().stream()
@@ -1831,6 +1879,9 @@ public final class MatchSession {
                 plugin.armorService().apply(player, team);
             }
         }
+        if (isGhost() && plugin != null && plugin.ghost() != null) {
+            plugin.ghost().prepare(player, this);
+        }
         if (isFfa() || isTdm()) {
             markAwaitingLoadout(player.getUniqueId());
             openLoadout(player);
@@ -1851,7 +1902,7 @@ public final class MatchSession {
             return;
         }
         // FFA/TDM 统一使用爆破式购买界面，金币由 session 显示为无限。
-        io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+        openPrepBuy(player);
     }
 
     /** 局内菜单的「重新购买武器」：死斗随时可用；生化只在 PREP 阶段。 */
@@ -1862,7 +1913,7 @@ public final class MatchSession {
                 return;
             }
             markAwaitingLoadout(player.getUniqueId());
-            io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+            openPrepBuy(player);
             return;
         }
         if (!isFfa()) {
@@ -1991,6 +2042,9 @@ public final class MatchSession {
             if (team != null) {
                 plugin.armorService().apply(player, team);
             }
+        }
+        if (isGhost() && plugin != null && plugin.ghost() != null) {
+            plugin.ghost().prepare(player, this);
         }
         player.sendActionBar(tr("match.actionbar.prepare"));
     }
@@ -2407,7 +2461,11 @@ public final class MatchSession {
             lines.add(tr("match.sidebar.alive",
                     "alive", String.valueOf(aliveCount()), "roster", String.valueOf(rosterCount())));
             lines.add(Sidebar.divider());
-            lines.add(tr("match.sidebar.coins", "coins", String.valueOf(moneyOf(uuid))));
+            if (isGhost()) {
+                lines.add(Component.text("补给：防守方 5 份", NamedTextColor.AQUA));
+            } else {
+                lines.add(tr("match.sidebar.coins", "coins", String.valueOf(moneyOf(uuid))));
+            }
             lines.add(tr("match.sidebar.kd",
                     "kills", String.valueOf(killsOf(uuid)), "deaths", String.valueOf(deathsOf(uuid))));
             lines.add(Sidebar.divider());
@@ -2580,7 +2638,7 @@ public final class MatchSession {
         applyMatchEffects(player);
         markAwaitingLoadout(player.getUniqueId());
         if (plugin != null) {
-            io.mczju.mcgo.ui.BuyMenu.open(player, game, "PISTOL");
+            openPrepBuy(player);
         }
     }
 

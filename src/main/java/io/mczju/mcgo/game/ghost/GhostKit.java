@@ -1,0 +1,62 @@
+package io.mczju.mcgo.game.ghost;
+
+import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.MatchSession;
+import io.mczju.mcgo.game.mode.Mode;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+/**
+ * 幽灵模式的装备（docs/design/13 §4.3）：
+ * 进攻方只有小刀、没有护甲；防守方 Block-19 + 小刀 + 免费拆弹器。
+ */
+public final class GhostKit {
+
+    private GhostKit() {
+    }
+
+    /** 进攻方：清空 1~5 槽，只发小刀，并把皮革甲脱掉（隐身不该有轮廓）。 */
+    public static void applyAttacker(McGOPlugin plugin, Player player) {
+        clearMatchItems(plugin, player);
+        player.getInventory().setHelmet(null);
+        player.getInventory().setChestplate(null);
+        player.getInventory().setLeggings(null);
+        player.getInventory().setBoots(null);
+        player.setAbsorptionAmount(0);
+        if (plugin != null && plugin.weaponService() != null) {
+            player.getInventory().setItem(2, plugin.weaponService().items().createKnife());
+        }
+        player.setHealth(20.0);
+    }
+
+    /** 防守方：默认枪 + 小刀（已由 prepareRespawn 发好），再补一个拆弹器和 3 秒拆弹权限。 */
+    public static void applyDefender(McGOPlugin plugin, MatchSession session, Player player) {
+        if (plugin == null || session == null) {
+            return;
+        }
+        if (plugin.bombService() != null) {
+            player.getInventory().setItem(4, plugin.bombService().kitItem());
+        }
+        session.giveKit(player.getUniqueId());
+    }
+
+    private static void clearMatchItems(McGOPlugin plugin, Player player) {
+        if (plugin == null) {
+            return;
+        }
+        if (plugin.weaponService() != null) {
+            plugin.weaponService().resetCombatState(player);
+            plugin.weaponService().removeMcgoItems(player);
+        }
+        if (plugin.grenades() != null) {
+            plugin.grenades().removeItems(player);
+        }
+        if (plugin.bombService() != null) {
+            plugin.bombService().removeItems(player);
+        }
+    }
+
+    public static boolean isGhost(MatchSession session) {
+        return session != null && session.modeType() == Mode.GHOST;
+    }
+}
