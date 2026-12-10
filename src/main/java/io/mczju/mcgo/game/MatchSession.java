@@ -596,8 +596,8 @@ public final class MatchSession {
         }
         nameTagsDirty = true;
         for (PlayerExt player : players()) {
-            if (isFfa()) {
-                // FFA 先到等待区选枪，不再直接丢进随机出生点。
+            if (isFfa() || isTdm()) {
+                // 死斗/TDM 首次进入也要先选枪，不能直接丢进战斗区。
                 markAwaitingLoadout(player.getUniqueId());
                 Location wait = respawnLocation(player.player());
                 if (wait != null) {
@@ -620,9 +620,17 @@ public final class MatchSession {
                     Title.Times.times(Duration.ofMillis(150), Duration.ofSeconds(1), Duration.ofMillis(300))
             ));
         }
-        if (isFfa()) {
-            for (PlayerExt player : players()) {
-                openLoadout(player.player());
+        if (isFfa() || isTdm()) {
+            // 下一 tick 再开 GUI，避免 MGC 的 join/start 流程把界面立刻关掉。
+            McGOPlugin loadoutPlugin = McGOPlugin.getInstance();
+            if (loadoutPlugin != null) {
+                Bukkit.getScheduler().runTask(loadoutPlugin, () -> {
+                    for (PlayerExt player : players()) {
+                        if (isFfa() || isTdm()) {
+                            openLoadout(player.player());
+                        }
+                    }
+                });
             }
         }
         if (isTdm()) {

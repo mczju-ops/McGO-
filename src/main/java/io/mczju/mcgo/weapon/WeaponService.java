@@ -167,8 +167,8 @@ public final class WeaponService implements Listener {
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
             autoLastUse.put(uuid, now);
-            // 允许客户端保持 using 才能收到松手事件；窗口只防丢包，不负责停止。
-            autoHoldUntil.put(uuid, now + 200L);
+            // use 包约每 5t 一次；12t 足够覆盖网络抖动，松手后也会自然收尾。
+            autoHoldUntil.put(uuid, now + 12L);
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
             event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
             startAuto(player, stack, spec);
