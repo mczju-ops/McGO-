@@ -36,6 +36,7 @@ public final class ItemFactory {
     private final NamespacedKey ammoKey;
     private final NamespacedKey knifeKey;
     private final NamespacedKey knifeDamageKey;
+    private final NamespacedKey knifeSpeedKey;
     private final NamespacedKey slotPlaceholderKey;
 
     public ItemFactory(JavaPlugin plugin) {
@@ -44,6 +45,7 @@ public final class ItemFactory {
         this.ammoKey = new NamespacedKey(plugin, "ammo");
         this.knifeKey = new NamespacedKey(plugin, "knife");
         this.knifeDamageKey = new NamespacedKey(plugin, "knife_damage");
+        this.knifeSpeedKey = new NamespacedKey(plugin, "knife_speed");
         this.slotPlaceholderKey = new NamespacedKey(plugin, "slot_placeholder");
     }
 
@@ -166,10 +168,16 @@ public final class ItemFactory {
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
         meta.setCustomModelData(1100);
         meta.lore(List.of());
-        // 伤害写进物品属性：玩家基础 1 + 铁剑 6 + 13 = 20。
-        // 这样跳劈（原版暴击 ×1.5）才能自然生效——1.0 用 event.setDamage 覆盖，把暴击一起抹掉了。
+        // 属性必须显式给全：给物品 addAttributeModifier 之后，材质自带的属性会**整组被替换**，
+        // 铁剑原来的 +6 攻击力、-2.4 攻速都不再存在（2026-12-11 实机：只写了 +13 → 平砍 14 点、攻速 4.0）。
+        // 现在：玩家基础 1 + 19 = 20 点；玩家基础 4.0 - 2.4 = 1.6 攻速（满蓄力 0.625s）。
+        meta.removeAttributeModifier(Attribute.ATTACK_DAMAGE);
+        meta.removeAttributeModifier(Attribute.ATTACK_SPEED);
         meta.addAttributeModifier(Attribute.ATTACK_DAMAGE,
-                new AttributeModifier(this.knifeDamageKey, 13.0,
+                new AttributeModifier(this.knifeDamageKey, KnifeStats.ATTACK_DAMAGE_MODIFIER,
+                        AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        meta.addAttributeModifier(Attribute.ATTACK_SPEED,
+                new AttributeModifier(this.knifeSpeedKey, KnifeStats.ATTACK_SPEED_MODIFIER,
                         AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         stack.setItemMeta(meta);
         return stack;
