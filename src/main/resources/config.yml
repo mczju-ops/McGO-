@@ -13,7 +13,7 @@ combat:
     # 姿态倍率：蹲下 -75%，跳跃后 20t +100%，静止 5t 后 -25%。
     crouch: 0.25
     jump: 2.00
-    still: 0.75
+    still: 0.50
 lobby:
   world: lobby
   spawn:

@@ -589,7 +589,7 @@ public final class WeaponService implements Listener {
         }
         int lastMove = lastMoveTick.getOrDefault(player.getUniqueId(), now - 100);
         if (now - lastMove >= 5) {
-            multiplier *= plugin.getConfig().getDouble("combat.spread.still", 0.75);
+            multiplier *= plugin.getConfig().getDouble("combat.spread.still", 0.50);
         }
         return multiplier;
     }
