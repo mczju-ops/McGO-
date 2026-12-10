@@ -149,7 +149,8 @@ public final class GrenadeService implements Listener {
             stack.setAmount(stack.getAmount() - 1);
             player.getInventory().setItemInMainHand(stack);
         }
-        Vector velocity = player.getEyeLocation().getDirection().normalize().multiply(0.5);
+        // 初速 0.5 → 0.65，飞得更远；引信/反弹/伤害不变。
+        Vector velocity = player.getEyeLocation().getDirection().normalize().multiply(0.65);
         Snowball snowball = player.launchProjectile(Snowball.class, velocity);
         snowball.getPersistentDataContainer().set(key, PersistentDataType.STRING, type.name());
         LiveGrenade state = new LiveGrenade(type, player.getUniqueId(), session, snowball.getUniqueId());
