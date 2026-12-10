@@ -23,7 +23,8 @@ public final class McGoMenuHolder implements InventoryHolder {
         LOADOUT,
         CODEX,
         GAME_MENU,
-        BIO_RESULT
+        BIO_RESULT,
+        GHOST_RESULT
     }
 
     private final Type type;

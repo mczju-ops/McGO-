@@ -63,6 +63,7 @@ public final class SupplyService {
 
     private final McGOPlugin plugin;
     private final NamespacedKey supplyKey;
+    private final NamespacedKey armorKey;
     private final SupplyLedger ledger = new SupplyLedger();
     /** 房间 → 当前箱子。 */
     private final Map<String, List<Crate>> byRoom = new ConcurrentHashMap<>();
@@ -73,6 +74,7 @@ public final class SupplyService {
     public SupplyService(McGOPlugin plugin) {
         this.plugin = plugin;
         this.supplyKey = new NamespacedKey(plugin, "supply");
+        this.armorKey = new NamespacedKey(plugin, "supply_armor");
     }
 
     public void start() {
@@ -236,7 +238,7 @@ public final class SupplyService {
                 }
                 Player picker = findPicker(session, crate);
                 if (picker != null) {
-                    give(picker, crate);
+                    give(picker, crate, session);
                     removeCrate(crates, crate);
                 }
             }
@@ -290,8 +292,20 @@ public final class SupplyService {
         return spec != null && !"PISTOL".equalsIgnoreCase(spec.category());
     }
 
-    private void give(Player player, Crate crate) {
+    private void give(Player player, Crate crate, MatchSession session) {
         ItemStack item = crate.item().clone();
+        // 防弹衣：不进背包，直接给吸收（甲 II = 12 点），并刷新 MAX_ABSORPTION。
+        if (item.hasItemMeta()) {
+            Integer armor = item.getItemMeta().getPersistentDataContainer()
+                    .get(armorKey, PersistentDataType.INTEGER);
+            if (armor != null) {
+                session.setArmor(player.getUniqueId(), armor);
+                session.refreshArmor(player);
+                player.sendActionBar(Component.text("拾取：" + crate.label(), NamedTextColor.AQUA));
+                player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_ITEM_PICKUP, 0.6f, 1.4f);
+                return;
+            }
+        }
         var items = plugin.weaponService() == null ? null : plugin.weaponService().items();
         if (items != null && items.isWeapon(item)) {
             // 生化/幽灵都是「换主武器」：直接替换 1 号槽，旧枪删除（不掉落）。
@@ -414,23 +428,42 @@ public final class SupplyService {
                     java.util.concurrent.ThreadLocalRandom.current().nextInt(ghostPool.size()));
             return plugin.weaponService().items().createWeapon(spec, spec.magazine(), false);
         }
-        // 25% 出 2 颗生化手雷（仅生化可用；50 真实伤害，只伤僵尸）。
-        if (plugin.grenades() != null
-                && java.util.concurrent.ThreadLocalRandom.current().nextInt(100) < 25) {
-            return plugin.grenades().item(io.mczju.mcgo.game.GrenadeService.Type.BIO, 2);
+        // 生化补给池（13 §3.8 权重）：quartz20 / creeper20 / mace15 / awither10 /
+        // bridgekeeper10 / 生化手雷15 / 防弹衣 II 10。
+        String[] ids = {"quartz191", "creeper47", "mace1", "awither", "bridgekeeper",
+                "bio_grenade", "armor2"};
+        int[] weights = {20, 20, 15, 10, 10, 15, 10};
+        int pick = SupplyWeights.pick(weights, java.util.concurrent.ThreadLocalRandom.current()
+                .nextInt(SupplyWeights.total(weights)));
+        String id = ids[pick];
+        if ("bio_grenade".equals(id)) {
+            return plugin.grenades() == null ? null
+                    : plugin.grenades().item(io.mczju.mcgo.game.GrenadeService.Type.BIO, 2);
         }
-        List<WeaponSpec> pool = new ArrayList<>();
-        for (String id : new String[]{"quartz191", "creeper47", "mace1", "awither", "bridgekeeper"}) {
-            WeaponSpec spec = plugin.weapons().weapon(id);
-            if (spec != null) {
-                pool.add(spec);
-            }
+        if ("armor2".equals(id)) {
+            return armorItem();
         }
-        if (pool.isEmpty()) {
+        WeaponSpec spec = plugin.weapons().weapon(id);
+        if (spec == null) {
             return null;
         }
-        WeaponSpec spec = pool.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(pool.size()));
         return plugin.weaponService().items().createWeapon(spec, spec.magazine(), false);
+    }
+
+    /** 防弹衣 II：拾取时不进背包，直接给吸收 III（12 点）。 */
+    private ItemStack armorItem() {
+        ItemStack stack = new ItemStack(Material.IRON_CHESTPLATE);
+        var meta = stack.getItemMeta();
+        meta.displayName(Component.text("防弹衣 II", NamedTextColor.AQUA)
+                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        meta.lore(java.util.List.of(Component.text("拾取后立刻获得吸收 III", NamedTextColor.GRAY)
+                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)));
+        meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ATTRIBUTES,
+                org.bukkit.inventory.ItemFlag.HIDE_UNBREAKABLE);
+        meta.setUnbreakable(true);
+        meta.getPersistentDataContainer().set(armorKey, PersistentDataType.INTEGER, 2);
+        stack.setItemMeta(meta);
+        return stack;
     }
 
     private String labelOf(ItemStack item) {

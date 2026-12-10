@@ -1105,8 +1105,35 @@ public final class MatchSession {
                     + " 获胜！", matchWinner.color()));
         }
         updateSidebar();
+        if (isGhost()) {
+            openGhostResults(matchWinner);
+        }
         matchEndTask = Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(),
                 () -> MCZJUGameCore.getGameManager().endGame(game), MATCH_END_SECONDS * 20L);
+    }
+
+    /** 幽灵对局结束的结算界面：按击杀排序，标注攻/守与胜负。 */
+    private void openGhostResults(TeamColor winner) {
+        List<io.mczju.mcgo.ui.GhostResultMenu.Row> rows = new ArrayList<>();
+        for (PlayerExt ext : players()) {
+            TeamColor team = teams.get(ext.getUniqueId());
+            boolean attacker = team != null && team == attackTeam;
+            rows.add(new io.mczju.mcgo.ui.GhostResultMenu.Row(ext.getUniqueId(), ext.getName(),
+                    killsOf(ext.getUniqueId()), deathsOf(ext.getUniqueId()),
+                    attacker ? "进攻（幽灵）" : "防守", team == winner));
+        }
+        rows.sort(Comparator.comparingInt(io.mczju.mcgo.ui.GhostResultMenu.Row::kills).reversed()
+                .thenComparing(io.mczju.mcgo.ui.GhostResultMenu.Row::name));
+        String subtitle = "红 " + redWins + " : " + blueWins + " 蓝";
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
+                    io.mczju.mcgo.ui.McGoMenuHolder.Type.GHOST_RESULT, game, room);
+            io.mczju.mcgo.ui.GhostResultMenu.open(player, holder, rows, subtitle);
+        }
     }
 
     private void finishMatchStats(TeamColor winner) {

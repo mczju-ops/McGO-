@@ -44,6 +44,7 @@ public final class GuiListener implements Listener {
             case CODEX -> CodexMenu.handleClick(player, holder, slot);
             case GAME_MENU -> GameMenu.handleClick(player, holder, slot);
             case BIO_RESULT -> BioResultMenu.handleClick(player, holder, slot);
+            case GHOST_RESULT -> GhostResultMenu.handleClick(player, holder, slot);
         }
     }
 
