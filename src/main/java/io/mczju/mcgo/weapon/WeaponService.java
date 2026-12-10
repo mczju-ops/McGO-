@@ -48,6 +48,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * M2 射击服务：射线/锥形命中、弹药、换弹、开镜、空仓音效。
@@ -516,6 +517,48 @@ public final class WeaponService implements Listener {
     // 命中
     // ------------------------------------------------------------------
 
+    /**
+     * 四档服务端散布，只偏移弹道，不改变玩家视角：
+     * 0 单点主武器；小 手枪/非 Creeper 步枪；中 Creeper/Quartz/Him-416c；大 其它 SMG/Piggod/Nether。
+     */
+    private Vector applySpread(WeaponSpec spec, Vector direction) {
+        double degrees = spreadDegrees(spec);
+        if (degrees <= 0.0) {
+            return direction;
+        }
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        double yaw = Math.toRadians((random.nextDouble() * 2.0 - 1.0) * degrees);
+        double pitch = Math.toRadians((random.nextDouble() * 2.0 - 1.0) * degrees);
+        Vector right = direction.clone().crossProduct(new Vector(0, 1, 0));
+        if (right.lengthSquared() < 1.0e-6) {
+            right = new Vector(1, 0, 0);
+        }
+        right.normalize();
+        Vector up = direction.clone().crossProduct(right).normalize();
+        return direction.clone()
+                .add(right.multiply(Math.tan(yaw)))
+                .add(up.multiply(Math.tan(pitch)))
+                .normalize();
+    }
+
+    private double spreadDegrees(WeaponSpec spec) {
+        String category = spec.category().toUpperCase();
+        String id = spec.id();
+        if (spec.isShotgun() || "SNIPER".equals(category)) {
+            return 0.0;
+        }
+        if ("creeper47".equals(id) || "quartz191".equals(id) || "him416c".equals(id)) {
+            return plugin.getConfig().getDouble("combat.spread.medium", 0.70);
+        }
+        if ("piggod".equals(id) || "nether".equals(id) || "SMG".equals(category)) {
+            return plugin.getConfig().getDouble("combat.spread.large", 1.30);
+        }
+        if ("PISTOL".equals(category) || "RIFLE".equals(category)) {
+            return plugin.getConfig().getDouble("combat.spread.small", 0.35);
+        }
+        return 0.0;
+    }
+
     private void shoot(Player player, WeaponSpec spec) {
         MatchSession session = sessionOf(player);
         if (session == null) {
@@ -525,7 +568,7 @@ public final class WeaponService implements Listener {
             return;
         }
         Location eye = player.getEyeLocation();
-        Vector direction = eye.getDirection().normalize();
+        Vector direction = applySpread(spec, eye.getDirection().normalize());
         double range = Math.min(catalog.maxRange(), spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
 
         if (spec.isShotgun()) {
@@ -685,7 +728,7 @@ public final class WeaponService implements Listener {
     /** 大厅靶场简化射击：命中非玩家 LivingEntity/方块，不写对局账本。 */
     private void shootRange(Player player, WeaponSpec spec) {
         Location eye = player.getEyeLocation();
-        Vector direction = eye.getDirection().normalize();
+        Vector direction = applySpread(spec, eye.getDirection().normalize());
         double range = Math.min(catalog.maxRange(),
                 spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
 

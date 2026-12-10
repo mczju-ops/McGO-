@@ -3,8 +3,13 @@ rooms:
   # 0 = 不自动创建默认房间；房间用 /mcgoop room create 手动建。
   default-count: 0
 combat:
-  # 后坐力系统总开关；当前关闭，避免 1t 连发被视角刷新打断。
+  # 后坐力系统总开关；当前关闭，改用服务端散布。
   recoil-enabled: false
+  # 散布半角（度）；0 = 完全精准。
+  spread:
+    small: 0.35
+    medium: 0.70
+    large: 1.30
 lobby:
   world: lobby
   spawn:
