@@ -30,8 +30,10 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -72,6 +74,10 @@ public final class WeaponService implements Listener {
     /** 按住窗口：客户端按住右键约每 5t 才发一次 use 包，窗口内由 tick 补齐到精确射速。 */
     private final Map<UUID, Long> autoHoldUntil = new HashMap<>();
     private final Map<UUID, Long> autoLastUse = new HashMap<>();
+    /** 跳跃后 20t 内散布 ×2。 */
+    private final Map<UUID, Integer> jumpUntil = new HashMap<>();
+    /** 最近一次水平移动 tick；5t 没动视为静止。 */
+    private final Map<UUID, Integer> lastMoveTick = new HashMap<>();
 
     public WeaponService(McGOPlugin plugin, WeaponCatalog catalog, ItemFactory items) {
         this.plugin = plugin;
@@ -272,7 +278,36 @@ public final class WeaponService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         stopAuto(event.getPlayer().getUniqueId());
         removeMcgoItems(event.getPlayer());
+        jumpUntil.remove(event.getPlayer().getUniqueId());
+        lastMoveTick.remove(event.getPlayer().getUniqueId());
         cleanup(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onJump(PlayerJumpEvent event) {
+        Player player = event.getPlayer();
+        if (sessionOf(player) == null && !rangePlayers.contains(player.getUniqueId())) {
+            return;
+        }
+        jumpUntil.put(player.getUniqueId(), Bukkit.getCurrentTick() + 20);
+    }
+
+    @EventHandler
+    public void onMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (sessionOf(player) == null && !rangePlayers.contains(player.getUniqueId())) {
+            return;
+        }
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if (to == null) {
+            return;
+        }
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        if (dx * dx + dz * dz > 0.0004) {
+            lastMoveTick.put(player.getUniqueId(), Bukkit.getCurrentTick());
+        }
     }
 
     // ------------------------------------------------------------------
@@ -494,6 +529,8 @@ public final class WeaponService implements Listener {
         scoped.remove(player.getUniqueId());
         rangePlayers.remove(player.getUniqueId());
         lastShotTick.remove(player.getUniqueId());
+        jumpUntil.remove(player.getUniqueId());
+        lastMoveTick.remove(player.getUniqueId());
     }
 
     private void toggleScope(Player player, ItemStack stack, WeaponSpec spec) {
@@ -521,8 +558,8 @@ public final class WeaponService implements Listener {
      * 四档服务端散布，只偏移弹道，不改变玩家视角：
      * 0 单点主武器；小 手枪/非 Creeper 步枪；中 Creeper/Quartz/Him-416c；大 其它 SMG/Piggod/Nether。
      */
-    private Vector applySpread(WeaponSpec spec, Vector direction) {
-        double degrees = spreadDegrees(spec);
+    private Vector applySpread(Player player, WeaponSpec spec, Vector direction) {
+        double degrees = spreadDegrees(spec) * spreadMultiplier(player);
         if (degrees <= 0.0) {
             return direction;
         }
@@ -539,6 +576,22 @@ public final class WeaponService implements Listener {
                 .add(right.multiply(Math.tan(yaw)))
                 .add(up.multiply(Math.tan(pitch)))
                 .normalize();
+    }
+
+    private double spreadMultiplier(Player player) {
+        double multiplier = 1.0;
+        if (player.isSneaking()) {
+            multiplier *= plugin.getConfig().getDouble("combat.spread.crouch", 0.25);
+        }
+        int now = Bukkit.getCurrentTick();
+        if (jumpUntil.getOrDefault(player.getUniqueId(), 0) > now) {
+            multiplier *= plugin.getConfig().getDouble("combat.spread.jump", 2.0);
+        }
+        int lastMove = lastMoveTick.getOrDefault(player.getUniqueId(), now - 100);
+        if (now - lastMove >= 5) {
+            multiplier *= plugin.getConfig().getDouble("combat.spread.still", 0.75);
+        }
+        return multiplier;
     }
 
     private double spreadDegrees(WeaponSpec spec) {
@@ -568,7 +621,7 @@ public final class WeaponService implements Listener {
             return;
         }
         Location eye = player.getEyeLocation();
-        Vector direction = applySpread(spec, eye.getDirection().normalize());
+        Vector direction = applySpread(player, spec, eye.getDirection().normalize());
         double range = Math.min(catalog.maxRange(), spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
 
         if (spec.isShotgun()) {
@@ -728,7 +781,7 @@ public final class WeaponService implements Listener {
     /** 大厅靶场简化射击：命中非玩家 LivingEntity/方块，不写对局账本。 */
     private void shootRange(Player player, WeaponSpec spec) {
         Location eye = player.getEyeLocation();
-        Vector direction = applySpread(spec, eye.getDirection().normalize());
+        Vector direction = applySpread(player, spec, eye.getDirection().normalize());
         double range = Math.min(catalog.maxRange(),
                 spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
 
