@@ -196,7 +196,7 @@ public final class WeaponService implements Listener {
             items.applyScopeSpeed(stack, spec, false);
             player.getInventory().setItemInMainHand(stack);
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
-            if (event.getTicksHeldFor() < 10) {
+            if (event.getTicksHeldFor() < 6) {
                 return;
             }
             tryFire(player, stack, spec);

@@ -108,11 +108,11 @@ public final class ItemFactory {
         }
         NamespacedKey key = new NamespacedKey(plugin, "weapon_speed_" + spec.id());
         meta.addAttributeModifier(Attribute.MOVEMENT_SPEED,
-                new AttributeModifier(key, delta, AttributeModifier.Operation.ADD_SCALAR,
+                new AttributeModifier(key, delta, AttributeModifier.Operation.MULTIPLY_SCALAR_1,
                         EquipmentSlotGroup.HAND));
     }
 
-    /** 开镜额外减速：ADD_SCALAR -0.55，和枪械基础移速乘算。 */
+    /** 开镜额外减速：MULTIPLY_SCALAR_1 -0.55，和枪械基础移速乘算。 */
     public void applyScopeSpeed(ItemStack stack, WeaponSpec spec, boolean scoped) {
         if (stack == null || spec == null) {
             return;
@@ -132,7 +132,8 @@ public final class ItemFactory {
         }
         if (scoped) {
             meta.addAttributeModifier(Attribute.MOVEMENT_SPEED,
-                    new AttributeModifier(key, -0.55, AttributeModifier.Operation.ADD_SCALAR,
+                    new AttributeModifier(key, -0.55,
+                            AttributeModifier.Operation.MULTIPLY_SCALAR_1,
                             EquipmentSlotGroup.HAND));
         }
         stack.setItemMeta(meta);
