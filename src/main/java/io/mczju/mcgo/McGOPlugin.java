@@ -371,6 +371,29 @@ public final class McGOPlugin extends JavaPlugin {
                                 }
                                 return Command.SINGLE_SUCCESS;
                             }))
+                            .then(Commands.literal("clearweapons")
+                                    .executes(context -> {
+                                        CommandSender sender = context.getSource().getSender();
+                                        if (sender instanceof Player player) {
+                                            clearWeapons(sender, player);
+                                        } else {
+                                            sender.sendMessage(Component.text("控制台请指定玩家：/mcgo clearweapons <玩家>"));
+                                        }
+                                        return Command.SINGLE_SUCCESS;
+                                    })
+                                    .then(Commands.argument("player", StringArgumentType.word())
+                                            .requires(source -> source.getSender().hasPermission("mcgo.admin"))
+                                            .executes(context -> {
+                                                CommandSender sender = context.getSource().getSender();
+                                                String name = StringArgumentType.getString(context, "player");
+                                                Player target = Bukkit.getPlayerExact(name);
+                                                if (target == null) {
+                                                    sender.sendMessage(Component.text("找不到在线玩家：" + name));
+                                                } else {
+                                                    clearWeapons(sender, target);
+                                                }
+                                                return Command.SINGLE_SUCCESS;
+                                            })))
                             .build(),
                     "McGO 玩家命令"
             );
@@ -583,12 +606,26 @@ public final class McGOPlugin extends JavaPlugin {
         }
     }
 
+    private void clearWeapons(CommandSender sender, Player target) {
+        if (weaponService == null) {
+            sender.sendMessage(Component.text("武器服务尚未加载。", NamedTextColor.RED));
+            return;
+        }
+        int removed = weaponService.removeWeapons(target);
+        sender.sendMessage(Component.text("已清除 " + target.getName() + " 背包中的 "
+                + removed + " 把 McGO 枪械。", NamedTextColor.GREEN));
+        if (!sender.equals(target)) {
+            target.sendMessage(Component.text("你的 McGO 枪械已被管理员清除。", NamedTextColor.YELLOW));
+        }
+    }
+
     private void sendHelp(CommandSender sender) {
         sender.sendMessage(Component.text("McGO 命令", NamedTextColor.GOLD));
         sender.sendMessage(Component.text("/mcgo — 房间列表  ·  /mcgo join <房间> — 加入"));
         sender.sendMessage(Component.text("/mcgo ready — 准备  ·  /mcgo team — 队伍  ·  /mcgo leave — 离开"));
         sender.sendMessage(Component.text("/mcgo loadout — 死斗/TDM 选枪  ·  /mcgo buy — 爆破购买"));
         sender.sendMessage(Component.text("/mcgo shop — 商店  ·  /mcgo codex — 枪械图鉴"));
+        sender.sendMessage(Component.text("/mcgo clearweapons [玩家] — 清除背包中的 McGO 枪械（指定玩家需 mcgo.admin）"));
         sender.sendMessage(Component.text("/mcgo settings — 个人设置"));
         sender.sendMessage(Component.text("/mcgo profile [玩家] — 档案  ·  /mcgo top [today] — 排行榜"));
     }

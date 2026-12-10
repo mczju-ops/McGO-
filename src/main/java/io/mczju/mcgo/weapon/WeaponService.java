@@ -446,6 +446,31 @@ public final class WeaponService implements Listener {
         player.clearActiveItem();
     }
 
+    /** 只清除本插件的枪械（不含小刀/占位符/大厅物品）。 */
+    public int removeWeapons(Player player) {
+        if (player == null) {
+            return 0;
+        }
+        int removed = 0;
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (items.isWeapon(stack)) {
+                inventory.setItem(slot, null);
+                removed++;
+            }
+        }
+        ItemStack offhand = inventory.getItemInOffHand();
+        if (items.isWeapon(offhand)) {
+            inventory.setItemInOffHand(null);
+            removed++;
+        }
+        if (removed > 0) {
+            resetCombatState(player);
+        }
+        return removed;
+    }
+
     /** 只删自己 PDC 标记的枪/刀，不碰 MGC 大厅物品。 */
     public void removeMcgoItems(Player player) {
         var inventory = player.getInventory();

@@ -15,6 +15,8 @@ McGO 是一个基于 Paper 服务器的 **CS 风格射击小游戏**：用弩当
 | 准备 / 取消准备 | `/mcgo ready` |
 | 打开队伍面板 | `/mcgo team` |
 | 离开房间 | `/mcgo leave` |
+| 清除自己背包里的 McGO 枪械 | `/mcgo clearweapons` |
+| 清除指定玩家枪械（管理员） | `/mcgo clearweapons <玩家>` |
 
 也可以使用 MGC 原生命令：
 
