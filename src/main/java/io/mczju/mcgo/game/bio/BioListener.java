@@ -45,8 +45,10 @@ public final class BioListener implements Listener {
         if (session.isZombie(player.getUniqueId()) || session.isBioEliminated(player.getUniqueId())) {
             return;
         }
-        // 人类：这一下会致死 → 原地转化，而不是死亡。
-        if (player.getHealth() + player.getAbsorptionAmount() > event.getDamage()) {
+        // 人类：这一下会致死 → 原地转化。必须把抗性算进去，否则开了暴走（抗性 IV）也会被判成致命。
+        PotionEffect resistance = player.getPotionEffect(PotionEffectType.RESISTANCE);
+        int amplifier = resistance == null ? -1 : resistance.getAmplifier();
+        if (!BioDamage.lethal(event.getDamage(), player.getHealth(), player.getAbsorptionAmount(), amplifier)) {
             return;
         }
         event.setCancelled(true);
@@ -97,9 +99,10 @@ public final class BioListener implements Listener {
                 false, false, false));
         player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 20 * 20, 0,
                 false, false, false));
+        // 按要求只给一个大字标题，不再解释效果。
         player.showTitle(net.kyori.adventure.title.Title.title(
-                Component.text("暴走", NamedTextColor.GOLD),
-                Component.text("桃木剑 · 抗性 IV · 恢复 I（20 秒）", NamedTextColor.GRAY),
+                Component.text("暴走", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD),
+                Component.empty(),
                 net.kyori.adventure.title.Title.Times.times(java.time.Duration.ZERO,
                         java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
         player.getWorld().playSound(player.getLocation(),

@@ -37,6 +37,7 @@ public final class ItemFactory {
     private final NamespacedKey knifeKey;
     private final NamespacedKey knifeDamageKey;
     private final NamespacedKey knifeSpeedKey;
+    private final NamespacedKey peachKey;
     private final NamespacedKey slotPlaceholderKey;
 
     public ItemFactory(JavaPlugin plugin) {
@@ -46,6 +47,7 @@ public final class ItemFactory {
         this.knifeKey = new NamespacedKey(plugin, "knife");
         this.knifeDamageKey = new NamespacedKey(plugin, "knife_damage");
         this.knifeSpeedKey = new NamespacedKey(plugin, "knife_speed");
+        this.peachKey = new NamespacedKey(plugin, "peach_sword");
         this.slotPlaceholderKey = new NamespacedKey(plugin, "slot_placeholder");
     }
 
@@ -148,10 +150,11 @@ public final class ItemFactory {
     }
 
     /**
-     * 桃木剑（生化暴走）：木剑 + 锋利 600。
+     * 桃木剑（生化暴走）：木剑 + **真实伤害**（由 {@code WeaponService} 走 {@code DamageKind.TRUE} 结算）。
      *
-     * <p>不加 ATTACK_DAMAGE 修饰符——木剑自带 +4 会保留，锋利 600 的 300.5 叠在上面 → 305.5；
-     * 同时打上小刀 PDC，这样近战过滤、击杀播报都按「小刀」走。
+     * <p>不加锋利：锋利是「物理伤害加成」，会被僵尸的保护 V + 抗性 IV 砍到只剩零头（实测 4 刀）。
+     * 真实伤害绕过减伤，直接在 20 真实血上结算 → 一刀带走。
+     * 用独立 PDC 标记，不走小刀分支（否则会被当普通近战）。
      */
     public ItemStack createPeachSword() {
         ItemStack stack = new ItemStack(Material.WOODEN_SWORD);
@@ -160,14 +163,19 @@ public final class ItemFactory {
             return stack;
         }
         meta.setUnbreakable(true);
-        meta.addEnchant(Enchantment.SHARPNESS, 600, true);
-        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
-                ItemFlag.HIDE_UNBREAKABLE);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE);
         meta.displayName(Component.text("桃木剑", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
-        meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
+        meta.lore(List.of(Component.text("真实伤害 · 对僵尸一击必杀", NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false)));
+        meta.getPersistentDataContainer().set(peachKey, PersistentDataType.BYTE, (byte) 1);
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    public boolean isPeachSword(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer().has(peachKey, PersistentDataType.BYTE);
     }
 
     /** 按玩家已装备的皮肤生成小刀；伤害恒 20，只改材质/名称。 */

@@ -97,6 +97,8 @@ public final class MatchSession {
     private int bioInitialHumans;
     /** 本回合是否已经发过暴走强化剂。 */
     private boolean bioBerserkGiven;
+    /** 本回合已经进过地图的玩家（用于「剩 10 秒不要再传送一次」）。 */
+    private final Set<UUID> bioEntered = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
@@ -1897,6 +1899,9 @@ public final class MatchSession {
         if (spawn != null) {
             player.teleport(spawn);
         }
+        if (isBio()) {
+            bioEntered.add(player.getUniqueId());
+        }
         markSpawnProtected(player.getUniqueId(), 30);
         player.closeInventory();
         player.sendActionBar(tr("match.actionbar.respawned"));
@@ -2133,7 +2138,7 @@ public final class MatchSession {
         Map<UUID, Integer> ranks = modeType == Mode.BIOCHEM ? bioRanks(roster) : Map.of();
         Component header = tabHeader();
         Component footer = tabFooter(roster);
-        String shortName = shortRoomName();
+        String roomTag = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
         for (PlayerExt ext : roster) {
             Player player = ext.player();
             if (player == null || !player.isOnline()) {
@@ -2146,7 +2151,7 @@ public final class MatchSession {
             boolean zombie = modeType == Mode.BIOCHEM && bioZombies.contains(uuid);
             int value = modeType == Mode.BIOCHEM ? pointsOf(uuid) : killsOf(uuid);
             int rank = ranks.getOrDefault(uuid, 0);
-            String signature = shortName + '|' + team + '|' + dead + '|' + spectator + '|' + zombie
+            String signature = roomTag + '|' + team + '|' + dead + '|' + spectator + '|' + zombie
                     + '|' + value + '|' + rank + '|' + ext.getName();
             if (!signature.equals(tabCache.get(uuid))) {
                 tabCache.put(uuid, signature);
@@ -2162,16 +2167,18 @@ public final class MatchSession {
                 ? NamedTextColor.GRAY
                 : zombie ? NamedTextColor.GREEN
                 : team == null ? NamedTextColor.WHITE : team.color();
-        // 删除线要逐段加：Adventure 的子组件不继承父级 decoration。
-        Component prefix = Component.text("[" + shortRoomName() + "] ", NamedTextColor.DARK_GRAY)
+        // 房间名写全名、金色；名字按半角宽度补齐，后面的分数/排名才能大致对齐。
+        String roomName = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
+        Component prefix = Component.text("[" + roomName + "] ", NamedTextColor.GOLD)
                 .decoration(TextDecoration.STRIKETHROUGH, dead);
-        Component name = Component.text(ext.getName(), color)
+        Component name = Component.text(TabColumns.padName(ext.getName(), 16), color)
                 .decoration(TextDecoration.STRIKETHROUGH, dead);
-        Component number = Component.text("  " + value, NamedTextColor.WHITE)
+        Component number = Component.text(TabColumns.number(value, TabColumns.SCORE_WIDTH),
+                        NamedTextColor.WHITE)
                 .decoration(TextDecoration.STRIKETHROUGH, dead);
         Component line = prefix.append(name).append(number);
         if (modeType == Mode.BIOCHEM && rank > 0) {
-            line = line.append(Component.text("  #" + rank, NamedTextColor.GRAY)
+            line = line.append(Component.text(TabColumns.rank(rank), NamedTextColor.GRAY)
                     .decoration(TextDecoration.STRIKETHROUGH, dead));
         }
         return line;
@@ -2224,12 +2231,7 @@ public final class MatchSession {
         return ranks;
     }
 
-    private String shortRoomName() {
-        String raw = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
-        return raw.length() <= 4 ? raw : raw.substring(0, 4) + "…";
-    }
-
-    /** 大厅里的「自己的名字」用不到，FFA 页眉里的击杀数取本人即可。 */    private void ensureTabTask() {
+    private void ensureTabTask() {
         if (tabTask != null) {
             return;
         }
@@ -2491,6 +2493,7 @@ public final class MatchSession {
         phase = MatchPhase.PREP;
         bioSecondsLeft = 30;
         bioBerserkGiven = false;
+        bioEntered.clear();
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
             if (ext.player().isOnline()) {
@@ -2541,7 +2544,8 @@ public final class MatchSession {
             if (bioSecondsLeft == 10) {
                 for (PlayerExt ext : players()) {
                     Player player = ext.player();
-                    if (player.isOnline() && awaitingLoadout.contains(ext.getUniqueId())) {
+                    if (player.isOnline() && awaitingLoadout.contains(ext.getUniqueId())
+                            && !bioEntered.contains(ext.getUniqueId())) {
                         spawnWithCurrentLoadout(player);
                     }
                 }
@@ -2721,12 +2725,12 @@ public final class MatchSession {
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (Player player : bioAliveHumans()) {
             player.getInventory().setItem(4, io.mczju.mcgo.game.bio.BioKit.berserkItem(plugin));
-            player.showTitle(Title.title(Component.text("暴走开启", NamedTextColor.GOLD),
-                    Component.text("右键使用，拿起桃木剑", NamedTextColor.GRAY),
+            // 按要求只给大字标题，不解释效果。
+            player.showTitle(Title.title(
+                    Component.text("暴走开启", NamedTextColor.GOLD, TextDecoration.BOLD),
+                    Component.empty(),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
         }
-        msgAll(Component.text("[暴走] ", NamedTextColor.GOLD)
-                .append(Component.text("最后 " + alive + " 名人类获得了暴走强化剂", NamedTextColor.YELLOW)));
     }
 
     private List<Player> bioAliveHumans() {
@@ -2798,6 +2802,7 @@ public final class MatchSession {
         phase = MatchPhase.PREP;
         bioSecondsLeft = 30;
         bioBerserkGiven = false;
+        bioEntered.clear();
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
             if (ext.player().isOnline()) {

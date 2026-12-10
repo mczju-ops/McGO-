@@ -51,7 +51,9 @@ public final class GrenadeService implements Listener {
         HE("手雷", 200, 60),
         FLASH("闪光", 200, 30),
         SMOKE("烟雾", 200, 60),
-        GAS("毒气", 200, 0);
+        GAS("毒气", 200, 0),
+        /** 生化手雷：仅补给可得，50 点真实伤害，只伤僵尸（一刀斩）。 */
+        BIO("生化手雷", 0, 60);
 
         public final String display;
         public final int price;
@@ -234,6 +236,47 @@ public final class GrenadeService implements Listener {
             case FLASH -> flash(state, location);
             case SMOKE -> smoke(state, location);
             case GAS -> gas(state, location);
+            case BIO -> bioExplode(state, location);
+        }
+    }
+
+    /**
+     * 生化手雷：只对僵尸生效，50 点**真实伤害**（走 {@code DamageKind.TRUE}，绕过保护 V + 抗性 IV）。
+     *
+     * <p>为什么是真实伤害：僵尸真实血只有 20，被保护/抗性减到 4% 后，物理 1200 也只能打掉 48——
+     * 用户直接给定「50 真实伤害足够杀死僵尸」，实现上就是这个值。
+     */
+    private void bioExplode(LiveGrenade state, Location location) {
+        Location origin = location.clone();
+        Location losPoint = origin.clone().add(0, 1.0, 0);
+        playToSession(state.session, losPoint, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.0f, 32);
+        for (Player victim : sessionPlayers(state.session)) {
+            if (!state.session.isCombatReady(victim.getUniqueId())
+                    || state.session.isSpawnProtected(victim.getUniqueId())
+                    || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                    || victim.getWorld() != origin.getWorld()) {
+                continue;
+            }
+            // 只伤僵尸：人类 0 伤害（甚至不吃击退）。
+            if (!state.session.isZombie(victim.getUniqueId())) {
+                continue;
+            }
+            double distance = victim.getLocation().distance(origin);
+            if (distance > 4.0 || !hasLineOfSight(losPoint, victim)) {
+                continue;
+            }
+            victim.setNoDamageTicks(0);
+            state.session.markWeapon(victim.getUniqueId(), "生化手雷");
+            state.session.markDamaged(victim.getUniqueId());
+            if (plugin.weaponService() != null) {
+                plugin.weaponService().applyDamage(victim, 50.0, state.owner, io.mczju.mcgo.combat.DamageKind.TRUE);
+            } else {
+                victim.damage(50.0);
+            }
+            Vector push = victim.getLocation().toVector().subtract(losPoint.toVector());
+            if (push.lengthSquared() > 0.01) {
+                victim.setVelocity(victim.getVelocity().add(push.normalize().multiply(0.3)));
+            }
         }
     }
 

@@ -158,6 +158,18 @@ public final class SupplyService {
             ledger.register(text.getUniqueId(), tag);
             spawned++;
         }
+        if (spawned > 0) {
+            MatchSession session = sessionOf(room);
+            if (session != null) {
+                Component notice = Component.text("补给已刷新：" + spawned + " 处，走过去即可拾取",
+                        NamedTextColor.AQUA);
+                for (var ext : session.players()) {
+                    if (ext.player() != null && ext.player().isOnline()) {
+                        ext.player().sendMessage(notice);
+                    }
+                }
+            }
+        }
         return spawned;
     }
 
@@ -241,6 +253,9 @@ public final class SupplyService {
         if (items != null && items.isWeapon(item)) {
             // 生化/幽灵都是「换主武器」：直接替换 1 号槽，旧枪删除（不掉落）。
             player.getInventory().setItem(0, item);
+        } else if (plugin.grenades() != null && plugin.grenades().type(item) != null) {
+            // 手雷固定进 4 号槽（同种叠加）。
+            player.getInventory().setItem(3, item);
         } else {
             player.getInventory().addItem(item);
         }
@@ -339,6 +354,11 @@ public final class SupplyService {
     private ItemStack randomItem(String room) {
         if (plugin.weapons() == null || plugin.weaponService() == null) {
             return null;
+        }
+        // 25% 出 2 颗生化手雷（仅生化可用；50 真实伤害，只伤僵尸）。
+        if (plugin.grenades() != null
+                && java.util.concurrent.ThreadLocalRandom.current().nextInt(100) < 25) {
+            return plugin.grenades().item(io.mczju.mcgo.game.GrenadeService.Type.BIO, 2);
         }
         List<WeaponSpec> pool = new ArrayList<>();
         for (String id : new String[]{"quartz191", "creeper47", "mace1", "awither", "bridgekeeper"}) {

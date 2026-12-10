@@ -4,6 +4,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.combat.CombatMath;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.combat.CombatGuard;
 import io.mczju.mcgo.combat.DamageKind;
 import io.mczju.mcgo.combat.DamageService;
 import io.mczju.mcgo.economy.ShopCatalog;
@@ -64,6 +65,9 @@ public final class WeaponService implements Listener {
     private final WeaponCatalog catalog;
     private final ItemFactory items;
     private final DamageService damageService = new DamageService();
+
+    /** 桃木剑的真实伤害：僵尸真实血 20，一刀带走。 */
+    private static final double PEACH_TRUE_DAMAGE = 20.0;
 
     private final Map<UUID, Integer> lastShotTick = new HashMap<>();
     private final Map<UUID, BukkitTask> reloadTasks = new HashMap<>();
@@ -265,8 +269,30 @@ public final class WeaponService implements Listener {
 
     @EventHandler
     public void onMelee(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player attacker)
-                || !items.isKnife(attacker.getInventory().getItemInMainHand())) {
+        if (!(event.getDamager() instanceof Player attacker)) {
+            return;
+        }
+        ItemStack held = attacker.getInventory().getItemInMainHand();
+        // 桃木剑：真实伤害（绕过保护 V + 抗性 IV），一刀带走 20 真实血的僵尸。
+        if (items.isPeachSword(held)) {
+            if (CombatGuard.isApplying()) {
+                return;
+            }
+            event.setCancelled(true);
+            if (!canShoot(attacker)
+                    || !(event.getEntity() instanceof Player victim)
+                    || !canDamage(attacker, victim)) {
+                return;
+            }
+            MatchSession session = sessionOf(attacker);
+            if (session != null) {
+                session.markWeapon(victim.getUniqueId(), "桃木剑");
+                session.markDamaged(victim.getUniqueId());
+            }
+            damageService.apply(victim, PEACH_TRUE_DAMAGE, attacker.getUniqueId(), DamageKind.TRUE);
+            return;
+        }
+        if (!items.isKnife(held)) {
             return;
         }
         if (!canShoot(attacker)) {
