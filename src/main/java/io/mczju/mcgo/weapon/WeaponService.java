@@ -4,6 +4,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.combat.CombatMath;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.combat.DamageKind;
 import io.mczju.mcgo.combat.DamageService;
 import io.mczju.mcgo.economy.ShopCatalog;
 import io.mczju.mcgo.economy.ShopService;
@@ -116,9 +117,14 @@ public final class WeaponService implements Listener {
         return rangePlayers.contains(uuid);
     }
 
-    /** 给投掷物/炸弹用：走同一套吸收与 lastDamager 结算，避免原版减伤干扰数值。 */
+    /** 给投掷物/炸弹用：走同一套原版伤害管线，避免另写一份减伤逻辑。 */
     public void applyDamage(LivingEntity victim, double damage, UUID attacker) {
-        damageService.apply(victim, damage, attacker);
+        damageService.apply(victim, damage, attacker, DamageKind.EXPLOSION);
+    }
+
+    /** 指定伤害类型（生化手雷用 {@link DamageKind#TRUE}）。 */
+    public void applyDamage(LivingEntity victim, double damage, UUID attacker, DamageKind kind) {
+        damageService.apply(victim, damage, attacker, kind);
     }
 
     // ------------------------------------------------------------------
@@ -271,7 +277,9 @@ public final class WeaponService implements Listener {
             session.markWeapon(victim.getUniqueId(), "小刀");
             session.markDamaged(victim.getUniqueId());
         }
-        event.setDamage(10.0);
+        // 伤害不再在这里写死：物品属性已经给了 +13（合计 20），原版结算会照常算暴击 ×1.5。
+        // 这里只记「最后一击是小刀」，供生化判永久死亡。
+        damageService.note(victim, attacker.getUniqueId(), DamageKind.KNIFE);
     }
 
     @EventHandler

@@ -8,6 +8,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.github.mczjuops.mczjugamecore.player.strategy.AbstractPlayerDeathStrategy;
 import com.github.mczjuops.mczjugamecore.player.strategy.AbstractPlayerQuitStrategy;
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.mode.Mode;
 import org.bukkit.Material;
 
 import java.util.List;
@@ -69,9 +70,21 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
         if (plugin == null || !(getGameRoom() instanceof McGORoom room)) {
             return false;
         }
-        this.session = new MatchSession(this, room);
+        try {
+            this.session = new MatchSession(this, room);
+        } catch (IllegalArgumentException error) {
+            plugin.getLogger().severe("McGO 开局失败：房间 " + roomName() + " 的模式无效（"
+                    + room.mode + "）：" + error.getMessage());
+            this.session = null;
+            return false;
+        }
         if (plugin.config().debug()) {
-            plugin.getLogger().info("McGO 对局初始化：房间=" + roomName() + " 模式=" + room.mode);
+            plugin.getLogger().info("McGO 对局初始化：房间=" + roomName() + " 模式=" + session.modeType());
+        }
+        if (!RoomModes.allows(room, session.modeType())) {
+            // 只告警不拒绝：老房间可能还没绑新点位，直接拒绝开局会让现场很难受。
+            plugin.getLogger().warning("房间 " + roomName() + " 的模式 " + session.modeType()
+                    + " 不在白名单内（可用：" + RoomModes.describe(room) + "），请检查绑定点位或房间设置");
         }
         return true;
     }
@@ -127,6 +140,16 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
 
     @Override
     public boolean onPlayerMidJoin(PlayerExt player) {
+        // 中途加入不走 wait strategy，容量得在这里再挡一次（爆破/幽灵 10 人）。
+        if (getGameRoom() instanceof McGORoom room) {
+            Mode mode = Mode.fromRoomValueOrDefault(room.mode, Mode.TDM);
+            if (getPlayers().size() >= mode.maxPlayers()) {
+                player.player().sendMessage(net.kyori.adventure.text.Component.text(
+                        "该房间为 " + mode.displayName() + "（" + mode.maxPlayers() + " 人），已满",
+                        net.kyori.adventure.text.format.NamedTextColor.RED));
+                return false;
+            }
+        }
         // M1 先允许所有中途加入；M3/M4 按模式细分（爆破中途加入只给观战）。
         if (session != null) {
             session.onJoin(player);

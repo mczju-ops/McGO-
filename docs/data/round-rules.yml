@@ -1,9 +1,10 @@
-# McGO 回合与规则参数（与 docs/design/02、05、07 同步）
+# McGO 回合与规则参数（与 docs/design/02、05、07、13 同步）
 # 时间单位：秒（加载时换算为 tick，1s = 20t）；经济单位：局内金币。
 # 已包含 2026-12-08 两批裁定（Q01~Q34 + 追加 28 条）。
+# 2026-12-10：新增 modes.biochem / modes.ghost（1.1 草案，待裁定项见 13 §10）。
 
 meta:
-  data-version: 5
+  data-version: 6
 
 modes:
   ffa:
@@ -99,6 +100,107 @@ modes:
       explosion-sound: "minecraft:entity.ender_dragon.death"
       bossbar: true
       defuse-progress-in-actionbar: true
+
+  # ===== 1.1 新增：生化（见 docs/design/13-1.1-生化与幽灵模式.md）=====
+  biochem:
+    display-name: "生化"
+    min-players: 2                  # 1 人房会「全变僵尸」，见 13 §9 P0-11
+    max-players: 20
+    rounds-choices: [5, 6, 7, 8, 9, 10, 11, 12, 13]
+    rounds-default: 9               # 9 回合 ≈ 28 分钟
+    prepare-seconds: 30
+    prepare-title-seconds: 10       # 最后 10s 出 Title 倒计时 + 每秒蜂鸣
+    live-seconds: 150               # 30 + 150 = 180s/回合（用户 2026-12-10 裁定）
+    round-end-seconds: 8
+    match-end-seconds: 15
+    zombie-percent: 20
+    zombie-min: 1
+    convert-invuln-ticks: 30        # 转化保护 1.5s
+    convert-knockback: 1.5          # 转化时击退周围人类
+    human-health: 20
+    zombie:                         # 坦度靠减伤，不靠生命上限（13 §2.12 / §3.3.3）
+      real-health: 20
+      armor-value: 0                # 负修饰符归零，只留保护附魔
+      protection-enchant-level: 5   # 四件皮革甲 → EPF 20 → -80%
+      resistance-amplifier: 3       # 抗性提升 IV → -80%
+      effective-hp-note: "≈500（20/0.04），需实机木桩标定；用户口径 250"
+    zombie-respawn-ticks: 30        # 被枪械击杀后 1.5s 复活（Q03 可能改为 8~10s）
+    spawn-protection-ticks: 30
+    zombie-skill:                   # 用户 2026-12-11 裁定
+      id: zombie_berserk
+      name: "狂暴"
+      slot: 5
+      material: ROTTEN_FLESH
+      cooldown-seconds: 30
+      duration-seconds: 6
+      effects:
+        speed-amplifier: 3          # 速度 IV = ×1.8
+        strength-amplifier: 3       # 力量 IV = +12 刀伤（20 → 32）
+      restore-match-speed-after: true   # 结束后重挂常驻速度 II
+      usable-during-convert-invuln: false
+      sound: "minecraft:entity.ravager.roar"
+      cooldown-via-item: true       # 用 setCooldown 做原生倒计时
+    berserk-percent: 20
+    berserk-buff-seconds: 20
+    berserk-buffs:
+      resistance-amplifier: 3       # 抗性 IV
+      regeneration-amplifier: 0     # 生命恢复 I
+    peach-sword:
+      sharpness: 600                # 木剑 4 + 锋利 600(300.5) + 玩家 1 = 305.5
+      unbreakable: true
+      target-hits-on-zombie: 2      # 验收硬指标；锋利等级按实测有效血量标定
+    permanent-kill-sources: [KNIFE, BIO_GRENADE]
+    victory:
+      zombies-wiped: HUMAN
+      humans-all-infected: ZOMBIE
+      time-up: HUMAN
+    economy:
+      per-round: 3000
+      carry-over: false
+      refund-spent-on-convert: true
+    supply:
+      interval-seconds: 60
+      waves-at-seconds: [60, 120]      # 用户 2026-12-11：只要两批，回合开始不刷
+      count: 5
+      lifetime-seconds: 30
+      pickup-radius: 1.5
+      per-wave-limit: 1
+      humans-only: true
+    bio-grenade:
+      center-damage: 1200
+      radius: 4
+      permanent-kill: true
+      true-damage: true             # 不吃保护/抗性/护甲，否则只剩 48 伤害
+      human-damage: 0
+
+  # ===== 1.1 新增：幽灵（见 docs/design/13-1.1-生化与幽灵模式.md）=====
+  ghost:
+    display-name: "幽灵"
+    min-players-per-team: 1
+    max-players-per-team: 5
+    win-rounds-choices: [5, 6, 7, 8, 9]
+    win-rounds-default: 7
+    half-swap: true                 # 非对称模式必须换边（Q17）
+    prepare-seconds: 10
+    live-seconds: 115
+    round-end-seconds: 8
+    plant-mode: BOMB_FUSE           # 用户 2026-12-10：下包即胜是笔误，按爆破口径
+    defender-free-defuse-kit: true  # 无经济 → 防守方自带拆弹器（拆弹 3s）
+    attackers:
+      weapons: [KNIFE]              # 进攻方只有小刀
+      invisible: true
+      invisible-particles: false
+      sprint-break-invisibility: true
+      hit-break-invisibility: true
+    defenders:
+      weapons: [block19, KNIFE]
+    disable-buy: true
+    supply:
+      count: 5                      # 10 份是笔误
+      respawn: ROUND_START
+      defenders-only: true
+      pool: [magma1014, evoker8, him416c, bridgekeeper, nether]
+
 
 # 对局增益（2026-12-09 追加；实现按此值挂药水效果）
 match-effects:

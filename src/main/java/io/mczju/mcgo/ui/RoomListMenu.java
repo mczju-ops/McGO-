@@ -6,6 +6,7 @@ import com.github.mczjuops.mczjugamecore.game.room.AbstractGameRoom;
 import com.github.mczjuops.mczjugamecore.game.room.GameRoomState;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
+import io.mczju.mcgo.game.mode.Mode;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -79,14 +80,7 @@ public final class RoomListMenu {
     }
 
     private static String modeName(String mode) {
-        if (mode == null) {
-            return "团队死斗";
-        }
-        return switch (mode.toUpperCase()) {
-            case "FFA" -> "个人死斗";
-            case "DEFUSE" -> "爆破";
-            default -> "团队死斗";
-        };
+        return Mode.fromRoomValueOrDefault(mode, Mode.TDM).displayName();
     }
 
     public static void handleClick(Player player, McGoMenuHolder holder, int slot) {

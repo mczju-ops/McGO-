@@ -102,6 +102,16 @@ Copy-Item target\McGO-*.jar <测试服>\plugins\ -Force
 - 服务器控制台命令前缀：`/mcgo`（玩家）、`/mcgoop`（管理员）。
 - MGC 自带命令：`/mgc joinroom mcgo <房间>`、`/mgcop room ...`、`/mgc leave`。
 
+### 3.1 构建后必须部署到测试服（2026-12-11 用户要求）
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\deploy-test.ps1 -Build
+```
+
+- 测试服目录 `E:\MCpaper`（JDK 25 在 `E:\MCpaper\_jdk25`，Maven 用 IDEA 自带的）。
+- 脚本会：`mvn package` → 旧 jar 备份到 `E:\MCpaper\_jar-backup\` → 复制到 `plugins/` → 校验 SHA256。
+- **不重启服务器**；服务器在跑时 Windows 会锁 jar，先停服再部署。
+
 ---
 
 ## 4. 目录与代码结构约定

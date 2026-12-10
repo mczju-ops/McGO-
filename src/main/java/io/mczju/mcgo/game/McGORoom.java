@@ -14,8 +14,14 @@ import org.bukkit.Location;
 @PlayerSelectable
 public final class McGORoom extends JsonGameRoom {
 
-    /** 模式：FFA / TDM / DEFUSE。 */
+    /** 模式：FFA / TDM / DEFUSE / BIOCHEM / GHOST（入局时由 MatchSession 严格解析）。 */
     public String mode = "TDM";
+
+    /**
+     * 模式白名单（逗号分隔，如 {@code "FFA,TDM"}）。
+     * 空 = 按已绑定点位自动推导，见 {@link RoomModes}。
+     */
+    public String modeWhitelist = "";
 
     /** 绑定地图 id（对应 maps/&lt;id&gt;.yml）。 */
     public String mapId = "dust";

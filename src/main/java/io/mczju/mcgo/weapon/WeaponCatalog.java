@@ -27,7 +27,6 @@ public final class WeaponCatalog {
     private final Map<String, WeaponSpec> weapons = new LinkedHashMap<>();
     private final Map<String, FalloffProfile> falloffs = new LinkedHashMap<>();
     private double maxRange = 128.0;
-    private double knifeDamage = 10.0;
     private String defaultPistol = "block19";
 
     public WeaponCatalog(JavaPlugin plugin) {
@@ -43,7 +42,6 @@ public final class WeaponCatalog {
         double loadedMax = weaponsYaml.getDouble("meta.max-range",
                 falloffYaml.getDouble("meta.max-range", 128.0));
         this.maxRange = loadedMax;
-        this.knifeDamage = weaponsYaml.getDouble("meta.knife-damage", 10.0);
         this.defaultPistol = weaponsYaml.getString("meta.default-pistol", "block19");
 
         ConfigurationSection presets = falloffYaml.getConfigurationSection("presets");
@@ -193,10 +191,6 @@ public final class WeaponCatalog {
 
     public double maxRange() {
         return maxRange;
-    }
-
-    public double knifeDamage() {
-        return knifeDamage;
     }
 
     public String defaultPistol() {

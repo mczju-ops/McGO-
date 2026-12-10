@@ -6,6 +6,7 @@ import com.github.mczjuops.mczjugamecore.game.kit.hud.Sidebar;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.game.mode.Mode;
 import io.mczju.mcgo.player.McGOPlayerData;
 import io.mczju.mcgo.ui.GameMenu;
 import io.mczju.mcgo.weapon.WeaponSpec;
@@ -89,6 +90,10 @@ public final class MatchSession {
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
+    /** 生化积分（其他模式不用；由 0015 写入）。 */
+    private final Map<UUID, Integer> points = new HashMap<>();
+    /** Tab 行签名缓存：只有变化才重发 playerListName。 */
+    private final Map<UUID, String> tabCache = new HashMap<>();
     private final NameTagService nameTags = new NameTagService();
     private boolean nameTagsDirty = true;
     private final Map<UUID, PlayerSnapshot> snapshots = new HashMap<>();
@@ -98,12 +103,15 @@ public final class MatchSession {
     private BukkitTask ffaRewardTask;
 
     private MatchPhase phase = MatchPhase.WAITING;
+    /** 本局的模式枚举（构造时由房间字符串解析，写错直接抛错）。 */
+    private final Mode modeType;
     private UUID owner;
     private boolean transferSelecting;
     private int countdownSeconds = 10;
 
     private BukkitTask countdownTask;
     private BukkitTask sidebarTask;
+    private BukkitTask tabTask;
     private BukkitTask matchEndTask;
     private BukkitTask roundTask;
     private int roundNumber = 1;
@@ -131,6 +139,9 @@ public final class MatchSession {
     public MatchSession(McGOGame game, McGORoom room) {
         this.game = game;
         this.room = room;
+        // 房间模式是字符串（MGC 字段限制），在这里一次性解析成枚举；
+        // 写错模式直接抛错，避免 1.0 那种「静默落回 TDM」的排查地狱。
+        this.modeType = Mode.fromRoomValue(room.mode);
     }
 
     public McGOGame game() {
@@ -146,31 +157,37 @@ public final class MatchSession {
     }
 
     public String mode() {
-        return room.mode == null ? "TDM" : room.mode;
+        return modeType.name();
+    }
+
+    /** 模式枚举真值；新代码一律用它，不要再比 {@link #mode()} 的字符串。 */
+    public Mode modeType() {
+        return modeType;
     }
 
     public boolean isFfa() {
-        return "FFA".equalsIgnoreCase(mode());
+        return modeType == Mode.FFA;
     }
 
     public boolean isTdm() {
-        return "TDM".equalsIgnoreCase(mode());
+        return modeType == Mode.TDM;
     }
 
     public boolean isDefuse() {
-        return "DEFUSE".equalsIgnoreCase(mode());
+        return modeType == Mode.DEFUSE;
     }
 
     public boolean canBuy() {
-        if (isFfa() || isTdm()) {
-            return phase == MatchPhase.LIVE;
-        }
-        return phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP;
+        return switch (modeType.buyPolicy()) {
+            case FREE -> phase == MatchPhase.LIVE;
+            case ROUND_ECONOMY, BUDGET -> phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP;
+            case NONE -> false;
+        };
     }
 
     /** FFA/TDM 的购买界面金币无限。 */
     public boolean infiniteMoney() {
-        return isFfa() || isTdm();
+        return modeType.buyPolicy() == Mode.BuyPolicy.FREE;
     }
 
     public TeamColor attackTeam() {
@@ -195,6 +212,15 @@ public final class MatchSession {
 
     public int deathsOf(UUID uuid) {
         return deaths.getOrDefault(uuid, 0);
+    }
+
+    /** 生化积分（其他模式恒 0）。 */
+    public int pointsOf(UUID uuid) {
+        return points.getOrDefault(uuid, 0);
+    }
+
+    public void addPoint(UUID uuid, int delta) {
+        points.merge(uuid, delta, Integer::sum);
     }
 
     public int teamKills(TeamColor team) {
@@ -551,6 +577,7 @@ public final class MatchSession {
         if (phase == MatchPhase.LIVE || phase == MatchPhase.COUNTDOWN) {
             return;
         }
+        ensureTabTask();
         if (isFfa()) {
             // 房主点开始后直接进入对局；不再额外等 10s 倒计时。
             beginLive();
@@ -1109,6 +1136,10 @@ public final class MatchSession {
             sidebarTask.cancel();
             sidebarTask = null;
         }
+        if (tabTask != null) {
+            tabTask.cancel();
+            tabTask = null;
+        }
         if (matchEndTask != null) {
             matchEndTask.cancel();
             matchEndTask = null;
@@ -1133,12 +1164,14 @@ public final class MatchSession {
         }
         sidebars.clear();
         sidebarLines.clear();
+        tabCache.clear();
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null) {
             for (PlayerExt player : players()) {
                 if (!player.player().isOnline()) {
                     continue;
                 }
+                resetTab(player.player());
                 if (plugin.weaponService() != null) {
                     plugin.weaponService().resetCombatState(player.player());
                     plugin.weaponService().removeMcgoItems(player.player());
@@ -1302,6 +1335,8 @@ public final class MatchSession {
         if (!left.add(uuid)) {
             return;
         }
+        tabCache.remove(uuid);
+        resetTab(player.player());
         rewardFfaOnLeave(uuid);
         restoreSnapshot(player.player());
         List<PlayerExt> remaining = players().stream()
@@ -2043,9 +2078,133 @@ public final class MatchSession {
     }
 
     private void updateTab(PlayerExt ext) {
-        TeamColor team = teams.get(ext.getUniqueId());
-        ext.player().playerListName(Component.text(
-                ext.getName(), team == null ? NamedTextColor.WHITE : team.color()));
+        refreshTab();
+    }
+
+    /** 每 20t 刷一次 Tab：行内容变了才重发 playerListName，页眉页脚每轮都发（含倒计时信息）。 */
+    private void refreshTab() {
+        if (phase == MatchPhase.ENDED) {
+            return;
+        }
+        List<PlayerExt> roster = players();
+        if (roster.isEmpty()) {
+            return;
+        }
+        Map<UUID, Integer> ranks = modeType == Mode.BIOCHEM ? bioRanks(roster) : Map.of();
+        Component header = tabHeader();
+        Component footer = tabFooter(roster);
+        String shortName = shortRoomName();
+        for (PlayerExt ext : roster) {
+            Player player = ext.player();
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            UUID uuid = ext.getUniqueId();
+            TeamColor team = teams.get(uuid);
+            boolean dead = isDead(uuid);
+            boolean spectator = isSpectator(uuid);
+            int value = modeType == Mode.BIOCHEM ? pointsOf(uuid) : killsOf(uuid);
+            int rank = ranks.getOrDefault(uuid, 0);
+            String signature = shortName + '|' + team + '|' + dead + '|' + spectator
+                    + '|' + value + '|' + rank + '|' + ext.getName();
+            if (!signature.equals(tabCache.get(uuid))) {
+                tabCache.put(uuid, signature);
+                player.playerListName(tabName(ext, team, dead, spectator, value, rank));
+            }
+            player.sendPlayerListHeaderAndFooter(header, footer);
+        }
+    }
+
+    private Component tabName(PlayerExt ext, TeamColor team, boolean dead, boolean spectator,
+                              int value, int rank) {
+        NamedTextColor color = dead || spectator
+                ? NamedTextColor.GRAY
+                : team == null ? NamedTextColor.WHITE : team.color();
+        // 删除线要逐段加：Adventure 的子组件不继承父级 decoration。
+        Component prefix = Component.text("[" + shortRoomName() + "] ", NamedTextColor.DARK_GRAY)
+                .decoration(TextDecoration.STRIKETHROUGH, dead);
+        Component name = Component.text(ext.getName(), color)
+                .decoration(TextDecoration.STRIKETHROUGH, dead);
+        Component number = Component.text("  " + value, NamedTextColor.WHITE)
+                .decoration(TextDecoration.STRIKETHROUGH, dead);
+        Component line = prefix.append(name).append(number);
+        if (modeType == Mode.BIOCHEM && rank > 0) {
+            line = line.append(Component.text("  #" + rank, NamedTextColor.GRAY)
+                    .decoration(TextDecoration.STRIKETHROUGH, dead));
+        }
+        return line;
+    }
+
+    private Component tabHeader() {
+        String room = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
+        String second = switch (modeType) {
+            case FFA -> "房间 " + players().size() + " 人 · 无时限";
+            case TDM -> "红 " + teamKills(TeamColor.RED) + " : " + teamKills(TeamColor.BLUE) + " 蓝";
+            case DEFUSE, GHOST -> "红 " + redWins + " : " + blueWins + " 蓝 · 第 " + roundNumber + " 回合";
+            case BIOCHEM -> "第 " + roundNumber + " 回合";
+        };
+        return Component.text("⚔ " + modeType.displayName() + " · " + room, NamedTextColor.GOLD)
+                .append(Component.newline())
+                .append(Component.text(second, NamedTextColor.GRAY));
+    }
+
+    private Component tabFooter(List<PlayerExt> roster) {
+        if (modeType != Mode.BIOCHEM) {
+            return Component.text("按 Tab 查看 · /mcgo help", NamedTextColor.DARK_GRAY);
+        }
+        List<PlayerExt> top = new ArrayList<>(roster);
+        top.sort(Comparator.comparingInt((PlayerExt ext) -> pointsOf(ext.getUniqueId())).reversed());
+        StringBuilder builder = new StringBuilder("积分榜");
+        for (int i = 0; i < Math.min(3, top.size()); i++) {
+            PlayerExt ext = top.get(i);
+            builder.append("  ").append(i + 1).append(' ').append(ext.getName())
+                    .append(' ').append(pointsOf(ext.getUniqueId()));
+        }
+        return Component.text(builder.toString(), NamedTextColor.GRAY);
+    }
+
+    /** 生化排名：按积分降序、并列同名次。 */
+    private Map<UUID, Integer> bioRanks(List<PlayerExt> roster) {
+        List<PlayerExt> sorted = new ArrayList<>(roster);
+        sorted.sort(Comparator.comparingInt((PlayerExt ext) -> pointsOf(ext.getUniqueId()))
+                .reversed().thenComparing(PlayerExt::getName));
+        Map<UUID, Integer> ranks = new HashMap<>();
+        int lastPoints = Integer.MIN_VALUE;
+        int lastRank = 0;
+        for (int i = 0; i < sorted.size(); i++) {
+            PlayerExt ext = sorted.get(i);
+            int value = pointsOf(ext.getUniqueId());
+            int rank = value == lastPoints ? lastRank : i + 1;
+            ranks.put(ext.getUniqueId(), rank);
+            lastPoints = value;
+            lastRank = rank;
+        }
+        return ranks;
+    }
+
+    private String shortRoomName() {
+        String raw = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
+        return raw.length() <= 4 ? raw : raw.substring(0, 4) + "…";
+    }
+
+    /** 大厅里的「自己的名字」用不到，FFA 页眉里的击杀数取本人即可。 */    private void ensureTabTask() {
+        if (tabTask != null) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        tabTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshTab, 20L, 20L);
+    }
+
+    /** 离开对局/结束时把 Tab 还原成原版名字，别把 [房间] 前缀带回大厅。 */
+    private void resetTab(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        player.playerListName(Component.text(player.getName()));
+        player.sendPlayerListHeaderAndFooter(Component.empty(), Component.empty());
     }
 
     private void updateSidebar() {
@@ -2262,10 +2421,12 @@ public final class MatchSession {
     }
 
     private String modeName() {
-        return switch (mode().toUpperCase()) {
-            case "FFA" -> trRaw("match.mode.ffa");
-            case "DEFUSE" -> trRaw("match.mode.defuse");
-            default -> trRaw("match.mode.tdm");
+        return switch (modeType) {
+            case FFA -> trRaw("match.mode.ffa");
+            case DEFUSE -> trRaw("match.mode.defuse");
+            case TDM -> trRaw("match.mode.tdm");
+            // 1.1 新模式：文案键还没进 messages.yml，先用枚举里的中文名，避免缺键显示成 key。
+            case BIOCHEM, GHOST -> modeType.displayName();
         };
     }
 

@@ -4,6 +4,7 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.github.mczjuops.mczjugamecore.player.strategy.PlayerQuitReason;
 import com.github.mczjuops.mczjugamecore.player.strategy.impl.DefaultPlayerQuitStrategy;
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.mode.Mode;
 
 /**
  * 退出/掉线统一清理：先摘掉 McGO 物品与会话状态，再交给 MGC 默认策略。
@@ -61,7 +62,7 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
         // MGC 默认退出策略会 abortGame（整房关闭）。FFA 只要还有人，就保持房间运行。
         // 不只看 session：MGC 在调用策略前已经从 playerGameMap 移除玩家，session 可能已被清空。
         boolean ffaRoom = (mcgoGame.getGameRoom() instanceof McGORoom room
-                && "FFA".equalsIgnoreCase(room.mode))
+                && Mode.fromRoomValueOrDefault(room.mode, Mode.TDM) == Mode.FFA)
                 || (session != null && session.isFfa());
         boolean hasOther = mcgoGame.getPlayers().stream()
                 .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId()))

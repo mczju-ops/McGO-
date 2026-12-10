@@ -4,6 +4,8 @@ import com.github.mczjuops.mczjugamecore.MCZJUGameCore;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
+import io.mczju.mcgo.game.RoomModes;
+import io.mczju.mcgo.game.mode.Mode;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -67,7 +69,8 @@ public final class BindingCommands {
     public static void setSpawn(Player player, String roomName, String type, int index) {
         McGORoom room = room(player, roomName);
         if (room == null || !validType(type)) {
-            player.sendMessage(Component.text("类型只能是 waiting/spectator/return/red/blue/ffa。", NamedTextColor.RED));
+            player.sendMessage(Component.text(
+                    "类型只能是 waiting/spectator/return/red/blue/ffa/bio/supply。", NamedTextColor.RED));
             return;
         }
         Location location = center(player.getLocation());
@@ -83,7 +86,10 @@ public final class BindingCommands {
             binding.returnPoint = location;
         } else {
             List<Location> list = binding.spawns(key);
-            int max = key.equals("ffa") ? 20 : 10;
+            int max = switch (key) {
+                case "ffa", "bio", "supply" -> 20;
+                default -> 10;
+            };
             int actual = index > 0 ? index - 1 : -1;
             if (actual >= 0 && actual < max) {
                 while (list.size() <= actual) {
@@ -131,7 +137,8 @@ public final class BindingCommands {
     }
 
     public static void list(Player player, String roomName) {
-        if (room(player, roomName) == null) {
+        McGORoom room = room(player, roomName);
+        if (room == null) {
             return;
         }
         RoomBindingService.Binding binding = McGOPlugin.getInstance().roomBindings().get(roomName);
@@ -145,6 +152,9 @@ public final class BindingCommands {
         player.sendMessage(Component.text("红 " + binding.spawns("red").size()
                 + " · 蓝 " + binding.spawns("blue").size()
                 + " · FFA " + binding.spawns("ffa").size(), NamedTextColor.GRAY));
+        player.sendMessage(Component.text("生化 " + binding.spawns("bio").size()
+                + " · 补给 " + binding.spawns("supply").size(), NamedTextColor.GRAY));
+        player.sendMessage(Component.text("可用模式 " + RoomModes.describe(room), NamedTextColor.GRAY));
         player.sendMessage(Component.text("包点 " + binding.sites.keySet(), NamedTextColor.GRAY));
     }
 
@@ -167,9 +177,20 @@ public final class BindingCommands {
             player.sendMessage(Component.text("红/蓝出生点为空", NamedTextColor.RED));
             errors++;
         }
-        if (room.mode != null && room.mode.equalsIgnoreCase("DEFUSE")
-                && binding.sites.isEmpty()) {
-            player.sendMessage(Component.text("爆破地图没有包点", NamedTextColor.RED));
+        Mode mode = Mode.fromRoomValueOrDefault(room.mode, Mode.TDM);
+        if (mode == Mode.DEFUSE || mode == Mode.GHOST) {
+            if (binding.sites.isEmpty()) {
+                player.sendMessage(Component.text(mode.displayName() + "地图没有包点", NamedTextColor.RED));
+                errors++;
+            }
+        }
+        if ((mode == Mode.BIOCHEM || mode == Mode.GHOST) && binding.spawns("supply").size() < 5) {
+            player.sendMessage(Component.text(mode.displayName() + "需要至少 5 个 supply 点（当前 "
+                    + binding.spawns("supply").size() + "）", NamedTextColor.RED));
+            errors++;
+        }
+        if (mode == Mode.BIOCHEM && binding.spawns("bio").isEmpty()) {
+            player.sendMessage(Component.text("生化需要 bio 重生点（当前 0）", NamedTextColor.RED));
             errors++;
         }
         if (errors == 0) {
@@ -214,7 +235,7 @@ public final class BindingCommands {
 
     private static boolean validType(String type) {
         return switch (type.toLowerCase(Locale.ROOT)) {
-            case "waiting", "spectator", "return", "red", "blue", "ffa" -> true;
+            case "waiting", "spectator", "return", "red", "blue", "ffa", "bio", "supply" -> true;
             default -> false;
         };
     }

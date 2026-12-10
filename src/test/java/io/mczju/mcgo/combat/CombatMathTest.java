@@ -16,20 +16,6 @@ class CombatMathTest {
     }
 
     @Test
-    void absorptionEatsDamageFirst() {
-        double[] result = CombatMath.applyAbsorption(10.0, 8.0);
-        assertEquals(2.0, result[0], 0.0001);
-        assertEquals(0.0, result[1], 0.0001);
-    }
-
-    @Test
-    void absorptionCanFullyAbsorb() {
-        double[] result = CombatMath.applyAbsorption(5.0, 8.0);
-        assertEquals(0.0, result[0], 0.0001);
-        assertEquals(3.0, result[1], 0.0001);
-    }
-
-    @Test
     void coneChecksRangeAndAngle() {
         Vector eye = new Vector(0, 0, 0);
         Vector direction = new Vector(1, 0, 0);

@@ -35,6 +35,7 @@ public final class ItemFactory {
     private final NamespacedKey weaponKey;
     private final NamespacedKey ammoKey;
     private final NamespacedKey knifeKey;
+    private final NamespacedKey knifeDamageKey;
     private final NamespacedKey slotPlaceholderKey;
 
     public ItemFactory(JavaPlugin plugin) {
@@ -42,6 +43,7 @@ public final class ItemFactory {
         this.weaponKey = new NamespacedKey(plugin, "weapon");
         this.ammoKey = new NamespacedKey(plugin, "ammo");
         this.knifeKey = new NamespacedKey(plugin, "knife");
+        this.knifeDamageKey = new NamespacedKey(plugin, "knife_damage");
         this.slotPlaceholderKey = new NamespacedKey(plugin, "slot_placeholder");
     }
 
@@ -143,7 +145,7 @@ public final class ItemFactory {
         return createKnife("default");
     }
 
-    /** 按玩家已装备的皮肤生成小刀；伤害恒 10，只改材质/名称。 */
+    /** 按玩家已装备的皮肤生成小刀；伤害恒 20，只改材质/名称。 */
     public ItemStack createKnife(String skinId) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         ShopService shop = plugin == null ? null : plugin.shopService();
@@ -164,6 +166,11 @@ public final class ItemFactory {
         meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
         meta.setCustomModelData(1100);
         meta.lore(List.of());
+        // 伤害写进物品属性：玩家基础 1 + 铁剑 6 + 13 = 20。
+        // 这样跳劈（原版暴击 ×1.5）才能自然生效——1.0 用 event.setDamage 覆盖，把暴击一起抹掉了。
+        meta.addAttributeModifier(Attribute.ATTACK_DAMAGE,
+                new AttributeModifier(this.knifeDamageKey, 13.0,
+                        AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         stack.setItemMeta(meta);
         return stack;
     }

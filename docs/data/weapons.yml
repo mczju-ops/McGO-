@@ -10,10 +10,9 @@
 # 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）。
 
 meta:
-  data-version: 4
+  data-version: 5
   player-max-health: 20.0
   default-pistol: block19
-  knife-damage: 10.0
   reload-ammo: infinite
   hitscan: true
   max-range: 128             # 用户裁定（2026-12-09）：命中/粒子上限 128 格
@@ -85,7 +84,7 @@ weapons:
     description: "难以控制的连发手枪"
     category: PISTOL
     price: 600
-    damage: 2
+    damage: 4
     headshot: 1.5
     magazine: 12
     reload: 12
@@ -124,7 +123,7 @@ weapons:
     description: "正如卫道士一般，快速且致命"
     category: SMG
     price: 1800
-    damage: 4
+    damage: 9
     headshot: 2.0
     magazine: 17
     reload: 10
@@ -143,7 +142,7 @@ weapons:
     description: "稳定而射程突出的冲锋枪"
     category: SMG
     price: 2200
-    damage: 5
+    damage: 11
     headshot: 2.0
     magazine: 30
     reload: 15
@@ -162,7 +161,7 @@ weapons:
     description: "冲锋，尽情倾泻子弹吧！"
     category: SMG
     price: 2300
-    damage: 2
+    damage: 5
     headshot: 1.5
     magazine: 50
     reload: 24
@@ -181,7 +180,7 @@ weapons:
     description: "短小精悍的微声冲锋枪"
     category: SMG
     price: 1800
-    damage: 2
+    damage: 6
     headshot: 1.5
     magazine: 26
     reload: 12
@@ -299,7 +298,7 @@ weapons:
     description: "便宜且压制力强大的轻机枪"
     category: LMG
     price: 2000
-    damage: 6             # 用户裁定：6 伤、FAR 衰减
+    damage: 14            # 用户裁定：14 伤、FAR 衰减
     headshot: 1.5
     magazine: 200
     reload: 24
