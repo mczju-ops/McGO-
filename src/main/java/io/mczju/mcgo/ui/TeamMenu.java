@@ -55,9 +55,10 @@ public final class TeamMenu {
 
         // 第 0 行：唯一一组出口 + 操作按钮。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
-        inventory.setItem(1, GuiItems.button(Material.RED_DYE, "换边", NamedTextColor.WHITE, "红队 ↔ 蓝队"));
-        // 2/4 留空：准备与平衡分队按钮按用户要求移除。
+        // 1、7 留空；换边与房间设置补到原准备/平衡的位置 2、4。
+        inventory.setItem(2, GuiItems.button(Material.RED_DYE, "换边", NamedTextColor.WHITE, "红队 ↔ 蓝队"));
         inventory.setItem(3, GuiItems.button(Material.COMPASS, "随机分队", NamedTextColor.WHITE, "打乱当前队伍"));
+        inventory.setItem(4, GuiItems.button(Material.COMPARATOR, "房间设置", NamedTextColor.WHITE, "模式/胜场/回合时间"));
         inventory.setItem(5, GuiItems.button(
                 session.isOwner(player.getUniqueId()) ? Material.LIME_CONCRETE : Material.GRAY_CONCRETE,
                 "开始对局", NamedTextColor.GREEN, "仅房主可用"));
@@ -66,7 +67,6 @@ public final class TeamMenu {
                 session.transferSelecting() ? "取消转让" : "转让房主",
                 session.transferSelecting() ? NamedTextColor.RED : NamedTextColor.WHITE,
                 session.transferSelecting() ? "点击再次取消" : "点击后选择玩家头像"));
-        inventory.setItem(7, GuiItems.button(Material.COMPARATOR, "房间设置", NamedTextColor.WHITE, "模式/胜场/回合时间"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到房间列表"));
 
         List<PlayerExt> red = new ArrayList<>();
@@ -141,7 +141,7 @@ public final class TeamMenu {
             return;
         }
         switch (slot) {
-            case 1 -> {
+            case 2 -> {
                 session.switchTeam(player.getUniqueId());
                 open(player, game);
             }
@@ -172,7 +172,7 @@ public final class TeamMenu {
                 session.setTransferSelecting(!session.transferSelecting());
                 open(player, game);
             }
-            case 7 -> {
+            case 4 -> {
                 if (session.isOwner(player.getUniqueId()) || player.hasPermission("mcgo.admin")) {
                     RoomSettingsMenu.open(player, game);
                 } else {

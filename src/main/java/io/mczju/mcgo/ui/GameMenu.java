@@ -75,13 +75,10 @@ public final class GameMenu {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
 
-        boolean owner = session.isOwner(player.getUniqueId());
-        inventory.setItem(11, GuiItems.item(
-                owner ? Material.COMPARATOR : Material.GRAY_DYE,
-                Component.text("房间设置", owner ? NamedTextColor.WHITE : NamedTextColor.GRAY,
-                        TextDecoration.BOLD),
-                Component.text(owner ? "模式 / 回合时间 / 队伍上限" : "仅房主可以修改",
-                        NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        inventory.setItem(11, GuiItems.item(Material.COMPARATOR,
+                Component.text("队伍界面", NamedTextColor.WHITE, TextDecoration.BOLD),
+                Component.text("队伍、准备、开始与房间设置", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false)));
 
         boolean ffa = session.isFfa();
         inventory.setItem(13, GuiItems.item(
@@ -106,12 +103,8 @@ public final class GameMenu {
             return;
         }
         if (slot == 11) {
-            if (!session.isOwner(player.getUniqueId())) {
-                player.sendMessage(Component.text("只有房主能修改房间设置。", NamedTextColor.RED));
-                return;
-            }
             player.closeInventory();
-            RoomSettingsMenu.open(player, game);
+            TeamMenu.open(player, game);
             return;
         }
         if (slot == 13) {

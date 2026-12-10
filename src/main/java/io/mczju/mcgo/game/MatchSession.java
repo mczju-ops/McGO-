@@ -551,6 +551,11 @@ public final class MatchSession {
         if (phase == MatchPhase.LIVE || phase == MatchPhase.COUNTDOWN) {
             return;
         }
+        if (isFfa()) {
+            // 房主点开始后直接进入对局；不再额外等 10s 倒计时。
+            beginLive();
+            return;
+        }
         if (isDefuse()) {
             startDefuse();
             return;

@@ -167,11 +167,10 @@ public final class WeaponService implements Listener {
             UUID uuid = player.getUniqueId();
             long now = Bukkit.getCurrentTick();
             autoLastUse.put(uuid, now);
-            // 上膛弩按住时客户端会抢回原版拉弦；拒绝 use 保持纯服务端连发，
-            // 用足够长的窗口覆盖一整匣，直到左键/换枪/换弹/空仓才停止。
+            // 允许客户端保持 using 才能收到松手事件；窗口只防丢包，不负责停止。
             autoHoldUntil.put(uuid, now + 200L);
-            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.ALLOW);
+            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
             startAuto(player, stack, spec);
         } else {
             event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
@@ -183,8 +182,19 @@ public final class WeaponService implements Listener {
     @EventHandler
     public void onStopUsing(PlayerStopUsingItemEvent event) {
         Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
+        if (autoTasks.containsKey(uuid)) {
+            // 上膛弩每次射击后客户端也可能发 StopUsing；刚开过火时忽略，
+            // 真正松手（距上一发 > 3t）时才停止连发。
+            Integer last = lastShotTick.get(uuid);
+            int now = Bukkit.getCurrentTick();
+            if (last == null || now - last > 3) {
+                stopAuto(uuid);
+            }
+            return;
+        }
         // AUTO 不在这里停：客户端按住时 use 包约每 5t 才来一次，靠 autoHoldUntil 窗口收尾。
-        if (!scoped.remove(player.getUniqueId())) {
+        if (!scoped.remove(uuid)) {
             return;
         }
         ItemStack stack = player.getInventory().getItemInMainHand();

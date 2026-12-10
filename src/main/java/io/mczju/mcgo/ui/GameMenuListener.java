@@ -26,8 +26,7 @@ public final class GameMenuListener implements Listener {
         var game = new PlayerExt(player).getGame();
         if (game instanceof McGOGame mcgo && mcgo.session() != null) {
             event.setCancelled(true);
-            // 8 号位罗盘直接进入队伍面板（所有玩家都可查看）。
-            TeamMenu.open(player, mcgo);
+            GameMenu.open(player, mcgo);
         }
     }
 }
