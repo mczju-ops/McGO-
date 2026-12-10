@@ -6,7 +6,7 @@ package io.mczju.mcgo.combat;
 public final class GrenadeMath {
 
     public static final double HE_RADIUS = 5.0;
-    public static final double FLASH_RADIUS = 10.0;
+    public static final double FLASH_RADIUS = 16.0;
 
     private GrenadeMath() {
     }
@@ -24,15 +24,15 @@ public final class GrenadeMath {
     }
 
     /**
-     * 闪光时长：{@code 30 + 10 × floor(距离)} tick，10 格外 0，最长 130t；
+     * 闪光时长：贴脸最长 160t（8s），随距离线性衰减，16 格外无效。
      * 背对（视线与“玩家→爆点”夹角 &gt; 120°）减半。
      */
     public static int flashDuration(double distance, double angleToBlastDegrees) {
         if (distance < 0 || distance > FLASH_RADIUS) {
             return 0;
         }
-        int duration = 30 + 10 * (int) Math.floor(distance);
-        duration = Math.min(130, duration);
+        int duration = 160 - 9 * (int) Math.floor(distance);
+        duration = Math.max(30, Math.min(160, duration));
         if (angleToBlastDegrees > 120.0) {
             duration = Math.max(0, duration / 2);
         }

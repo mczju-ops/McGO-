@@ -87,12 +87,9 @@ public final class BuyMenu {
             offerGrenade(inventory, holder, plugin, 12, io.mczju.mcgo.game.GrenadeService.Type.GAS);
             slot = 13;
         }
-        for (WeaponSpec spec : catalog.weapons()) {
+        for (WeaponSpec spec : catalog.weaponsByPrice(selected)) {
             if (slot > 44) {
                 break;
-            }
-            if (!spec.category().equalsIgnoreCase(selected)) {
-                continue;
             }
             holder.offers().put(slot, spec.id());
             boolean owned = owned(player, items, spec);

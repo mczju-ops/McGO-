@@ -274,6 +274,25 @@ weapons:
     hit-shape: RAY
     scope: NONE
 
+  mace1:
+    name: "Mace-1"
+    description: "最昂贵的消音突击步枪，轻便且精准"
+    category: RIFLE
+    price: 4500
+    damage: 13
+    headshot: 2.0
+    magazine: 30
+    reload: 20
+    reload-mode: MAGAZINE
+    move-speed: 0.95
+    switch-ticks: 8
+    fire-interval: 2
+    fire-mode: AUTO
+    suppressed: true
+    range-preset: FAR
+    hit-shape: RAY
+    scope: NONE
+
   # ---------------- 轻机枪（音效：爆炸） ----------------
   nether:
     name: "Nether"
@@ -306,7 +325,7 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.7
     switch-ticks: 20      # 用户裁定：机枪 20t
-    fire-interval: 3
+    fire-interval: 2      # 600 RPM
     fire-mode: AUTO
     suppressed: false
     range-preset: FAR

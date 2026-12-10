@@ -17,10 +17,11 @@ class GrenadeMathTest {
 
     @Test
     void flashDurationAndBackFacing() {
-        assertEquals(30, GrenadeMath.flashDuration(0.0, 0));
-        assertEquals(130, GrenadeMath.flashDuration(10.0, 0));
-        assertEquals(60, GrenadeMath.flashDuration(3.0, 0));
-        assertEquals(30, GrenadeMath.flashDuration(3.0, 180));
-        assertEquals(0, GrenadeMath.flashDuration(10.1, 0));
+        assertEquals(160, GrenadeMath.flashDuration(0.0, 0));
+        assertEquals(133, GrenadeMath.flashDuration(3.0, 0));
+        assertEquals(70, GrenadeMath.flashDuration(10.0, 0));
+        assertEquals(66, GrenadeMath.flashDuration(3.0, 180));
+        assertEquals(30, GrenadeMath.flashDuration(16.0, 0));
+        assertEquals(0, GrenadeMath.flashDuration(16.1, 0));
     }
 }

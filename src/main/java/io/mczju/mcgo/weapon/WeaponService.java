@@ -137,6 +137,8 @@ public final class WeaponService implements Listener {
         // A-Wither 用真望远镜：允许右键使用（客户端才有变焦），松手时开火。
         if (spec.isSpyglassScope()) {
             scoped.add(player.getUniqueId());
+            items.applyScopeSpeed(stack, spec, true);
+            player.getInventory().setItemInMainHand(stack);
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.7f, 1.0f);
             player.sendActionBar(message("weapon.actionbar.spyglass"));
             return;
@@ -173,6 +175,8 @@ public final class WeaponService implements Listener {
         }
         WeaponSpec spec = spec(stack);
         if (spec != null && spec.isSpyglassScope() && canShoot(player)) {
+            items.applyScopeSpeed(stack, spec, false);
+            player.getInventory().setItemInMainHand(stack);
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
             if (event.getTicksHeldFor() < 10) {
                 return;
@@ -207,6 +211,12 @@ public final class WeaponService implements Listener {
         bursting.remove(event.getPlayer().getUniqueId());
         if (scoped.remove(event.getPlayer().getUniqueId())) {
             event.getPlayer().clearActiveItem();
+            ItemStack held = event.getPlayer().getInventory().getItemInMainHand();
+            WeaponSpec spec = spec(held);
+            if (spec != null && (spec.isSpyglassScope() || spec.isFakeScope())) {
+                items.applyScopeSpeed(held, spec, false);
+                event.getPlayer().getInventory().setItemInMainHand(held);
+            }
         }
     }
 
@@ -452,6 +462,7 @@ public final class WeaponService implements Listener {
             nowScoped = true;
         }
         items.applyScopeTexture(stack, spec, nowScoped);
+        items.applyScopeSpeed(stack, spec, nowScoped);
         items.updateLore(stack, spec, items.ammo(stack), nowScoped);
         player.getInventory().setItemInMainHand(stack);
         player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_USE, 0.5f, nowScoped ? 1.4f : 0.8f);
@@ -703,7 +714,7 @@ public final class WeaponService implements Listener {
         }
         if (headshot) {
             particleForHit(session, entity.getEyeLocation(), Particle.RAID_OMEN,
-                    20, 0.45, 0.45, 0.45, 0.05, null);
+                    12, 0.2, 0.2, 0.2, 0, null);
         }
     }
 
@@ -865,6 +876,7 @@ public final class WeaponService implements Listener {
             case "creeper47" -> 2.5f;
             case "sculk" -> 2.8f;
             case "nether", "quartz191" -> 2.5f;
+            case "mace1" -> 0.65f;
             case "phantom" -> 3.5f;
             case "magma1014", "evoker8" -> 3.5f;
             case "bridgekeeper", "illusioner700", "fortune", "awither" -> 3.5f;

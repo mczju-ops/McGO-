@@ -5,8 +5,11 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
@@ -28,12 +31,14 @@ import java.util.List;
 /** 枪械/小刀的 ItemStack 构建与 PDC 读写；M2 只用原版物品 + PDC，不依赖资源包。 */
 public final class ItemFactory {
 
+    private final JavaPlugin plugin;
     private final NamespacedKey weaponKey;
     private final NamespacedKey ammoKey;
     private final NamespacedKey knifeKey;
     private final NamespacedKey slotPlaceholderKey;
 
     public ItemFactory(JavaPlugin plugin) {
+        this.plugin = plugin;
         this.weaponKey = new NamespacedKey(plugin, "weapon");
         this.ammoKey = new NamespacedKey(plugin, "ammo");
         this.knifeKey = new NamespacedKey(plugin, "knife");
@@ -83,6 +88,7 @@ public final class ItemFactory {
         // 耐久 X 只是内部保护，不把数值/附魔 tooltip 露在 lore 里。
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
                 ItemFlag.HIDE_UNBREAKABLE);
+        addBaseSpeed(meta, spec);
         meta.setCustomModelData(1000 + Math.abs(spec.id().hashCode() % 100));
         stack.setItemMeta(meta);
         // 除狙击枪外统一显示“上膛”的弩；狙击枪保留未上膛/开镜状态。
@@ -90,8 +96,46 @@ public final class ItemFactory {
             chargeCrossbow(stack);
         }
         applyScopeTexture(stack, spec, scoped);
+        applyScopeSpeed(stack, spec, scoped);
         updateLore(stack, spec, ammo, scoped);
         return stack;
+    }
+
+    private void addBaseSpeed(ItemMeta meta, WeaponSpec spec) {
+        double delta = spec.moveSpeed() - 1.0;
+        if (Math.abs(delta) < 0.0001) {
+            return;
+        }
+        NamespacedKey key = new NamespacedKey(plugin, "weapon_speed_" + spec.id());
+        meta.addAttributeModifier(Attribute.MOVEMENT_SPEED,
+                new AttributeModifier(key, delta, AttributeModifier.Operation.ADD_SCALAR,
+                        EquipmentSlotGroup.HAND));
+    }
+
+    /** 开镜额外减速：ADD_SCALAR -0.55，和枪械基础移速乘算。 */
+    public void applyScopeSpeed(ItemStack stack, WeaponSpec spec, boolean scoped) {
+        if (stack == null || spec == null) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        NamespacedKey key = new NamespacedKey(plugin, "weapon_scope_" + spec.id());
+        var modifiers = meta.getAttributeModifiers(Attribute.MOVEMENT_SPEED);
+        if (modifiers != null) {
+            for (AttributeModifier modifier : List.copyOf(modifiers)) {
+                if (modifier.getKey().equals(key)) {
+                    meta.removeAttributeModifier(Attribute.MOVEMENT_SPEED, modifier);
+                }
+            }
+        }
+        if (scoped) {
+            meta.addAttributeModifier(Attribute.MOVEMENT_SPEED,
+                    new AttributeModifier(key, -0.55, AttributeModifier.Operation.ADD_SCALAR,
+                            EquipmentSlotGroup.HAND));
+        }
+        stack.setItemMeta(meta);
     }
 
     public ItemStack createKnife() {

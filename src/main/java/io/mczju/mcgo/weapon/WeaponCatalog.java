@@ -11,7 +11,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -172,6 +174,14 @@ public final class WeaponCatalog {
 
     public Collection<WeaponSpec> weapons() {
         return weapons.values();
+    }
+
+    /** 按价格从低到高排列某分类，用于购买/图鉴从左到右。 */
+    public List<WeaponSpec> weaponsByPrice(String category) {
+        return weapons.values().stream()
+                .filter(spec -> category == null || spec.category().equalsIgnoreCase(category))
+                .sorted(Comparator.comparingInt(WeaponSpec::price))
+                .toList();
     }
 
     public FalloffProfile falloff(String preset) {

@@ -54,12 +54,9 @@ public final class CodexMenu {
                         .decoration(TextDecoration.ITALIC, false)));
 
         int slot = 9;
-        for (WeaponSpec spec : plugin.weapons().weapons()) {
+        for (WeaponSpec spec : plugin.weapons().weaponsByPrice(selected)) {
             if (slot > 44) {
                 break;
-            }
-            if (!spec.category().equalsIgnoreCase(selected)) {
-                continue;
             }
             inventory.setItem(slot, icon(spec));
             slot++;
