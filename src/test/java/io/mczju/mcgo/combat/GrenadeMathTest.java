@@ -8,10 +8,10 @@ class GrenadeMathTest {
 
     @Test
     void heDamageMatchesDesignTable() {
-        assertEquals(30.0, GrenadeMath.heDamage(0.0), 0.0001);
-        assertEquals(25.0, GrenadeMath.heDamage(1.0), 0.0001);
-        assertEquals(20.0, GrenadeMath.heDamage(2.9), 0.0001);
-        assertEquals(5.0, GrenadeMath.heDamage(5.0), 0.0001);
+        assertEquals(60.0, GrenadeMath.heDamage(0.0), 0.0001);
+        assertEquals(50.0, GrenadeMath.heDamage(1.0), 0.0001);
+        assertEquals(40.0, GrenadeMath.heDamage(2.9), 0.0001);
+        assertEquals(10.0, GrenadeMath.heDamage(5.0), 0.0001);
         assertEquals(0.0, GrenadeMath.heDamage(5.1), 0.0001);
     }
 
