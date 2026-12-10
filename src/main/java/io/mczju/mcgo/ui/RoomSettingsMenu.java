@@ -61,10 +61,9 @@ public final class RoomSettingsMenu {
                 && game.session().phase() == MatchPhase.LIVE;
         inventory.setItem(10, modeLocked
                 ? GuiItems.button(Material.BARRIER, "模式（对局中锁定）", NamedTextColor.RED,
-                "当前  " + current.displayName(), modeSummary(current), "FFA 对局中不能切换模式")
+                "当前  " + current.displayName(), "FFA 对局中不能切换模式")
                 : GuiItems.button(Material.IRON_SWORD, "模式", NamedTextColor.WHITE,
                 "当前  " + current.displayName(),
-                modeSummary(current),
                 "可切换  " + RoomModes.describe(room),
                 "点击切换（只在本房间的点位支持的模式之间轮换）"));
 
@@ -178,17 +177,6 @@ public final class RoomSettingsMenu {
         }
         room.save();
         open(player, game);
-    }
-
-    /** 模式一句话说明，摆在房间设置里，省得房主记错规则。 */
-    private static String modeSummary(Mode mode) {
-        return switch (mode) {
-            case FFA -> "个人死斗：无回合、击杀第一、免费购买";
-            case TDM -> "团队死斗：红蓝对抗、击杀数获胜";
-            case DEFUSE -> "爆破：5v5、先到 N 胜、可买枪与拆弹器";
-            case BIOCHEM -> "生化：30s 准备 + 150s、打满回合按积分";
-            case GHOST -> "幽灵：进攻隐身只带刀、防守靠补给枪、开局直接进图";
-        };
     }
 
     private static String nextMode(String current, List<Mode> available) {
