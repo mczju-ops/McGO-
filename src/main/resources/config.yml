@@ -2,6 +2,9 @@
 rooms:
   # 0 = 不自动创建默认房间；房间用 /mcgoop room create 手动建。
   default-count: 0
+combat:
+  # 后坐力系统总开关；当前关闭，避免 1t 连发被视角刷新打断。
+  recoil-enabled: false
 lobby:
   world: lobby
   spawn:

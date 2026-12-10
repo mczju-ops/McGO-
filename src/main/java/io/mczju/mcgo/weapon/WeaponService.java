@@ -963,6 +963,9 @@ public final class WeaponService implements Listener {
     }
 
     private void recoil(Player player, WeaponSpec spec) {
+        if (!plugin.getConfig().getBoolean("combat.recoil-enabled", false)) {
+            return;
+        }
         // 1t 默认关闭视觉后坐力；Vindicator 是用户点名要保留/加强的例外。
         if (spec.fireInterval() <= 1 && !"vindicator".equals(spec.id())) {
             return;

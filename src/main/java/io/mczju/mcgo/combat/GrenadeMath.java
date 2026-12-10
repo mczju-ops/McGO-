@@ -12,15 +12,15 @@ public final class GrenadeMath {
     }
 
     /**
-     * 雷伤害：{@code 5 + 5 × (5 - 距离)}，距离向下取整；5 格外 0。
-     * 0 格 30、1 格 25、2 格 20、3 格 15、4 格 10、5 格 5。
+     * 高爆伤害：基础公式翻倍，{@code 10 + 10 × (5 - 距离)}；5 格外 0。
+     * 0 格 60、1 格 50、2 格 40、3 格 30、4 格 20、5 格 10。
      */
     public static double heDamage(double distance) {
         if (distance < 0 || distance > HE_RADIUS) {
             return 0.0;
         }
         int steps = (int) Math.floor(distance);
-        return 5.0 + 5.0 * (5 - Math.min(5, steps));
+        return 10.0 + 10.0 * (5 - Math.min(5, steps));
     }
 
     /**

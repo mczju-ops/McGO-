@@ -240,7 +240,7 @@ weapons:
     name: "Creeper-47"
     description: "火力突出的优秀突击步枪"
     category: RIFLE
-    price: 3200
+    price: 3500
     damage: 16
     headshot: 2.0
     magazine: 30
@@ -318,7 +318,7 @@ weapons:
     description: "性能优秀的轻机枪"
     category: LMG
     price: 3500
-    damage: 8
+    damage: 20
     headshot: 2.0
     magazine: 60
     reload: 24
@@ -337,7 +337,7 @@ weapons:
     name: "BridgeKeeper"
     description: "威力强大的精确射手步枪"
     category: SNIPER
-    price: 3000
+    price: 3900
     damage: 20
     headshot: 2.0
     magazine: 12
@@ -394,7 +394,7 @@ weapons:
     name: "A-Wither"
     description: "昂贵的最终杀器"
     category: SNIPER
-    price: 4000
+    price: 4200
     damage: 40
     headshot: 1.0
     magazine: 5
