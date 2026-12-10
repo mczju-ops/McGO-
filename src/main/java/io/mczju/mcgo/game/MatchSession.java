@@ -1302,7 +1302,9 @@ public final class MatchSession {
                 || spectators.contains(uuid) || kills.containsKey(uuid) || money.containsKey(uuid);
         TeamColor team = teams.get(uuid);
         boolean live = phase == MatchPhase.LIVE;
-        if (remaining.isEmpty() && phase != MatchPhase.ENDED && game.getState() == GameState.RUNNING) {
+        // FFA 的房间生命周期由 McgoQuitStrategy 依据 MGC 玩家表决定；这里不要提前 abort。
+        if (!isFfa() && remaining.isEmpty()
+                && phase != MatchPhase.ENDED && game.getState() == GameState.RUNNING) {
             McGOPlugin plugin = McGOPlugin.getInstance();
             if (plugin != null && plugin.isEnabled()) {
                 Bukkit.getScheduler().runTask(plugin,
@@ -1312,7 +1314,7 @@ public final class MatchSession {
         }
         QuitRules.Decision decision = QuitRules.decide(remaining.size(),
                 live && game.getState() == GameState.RUNNING, onRoster);
-        if (decision == QuitRules.Decision.ABORT_MATCH) {
+        if (!isFfa() && decision == QuitRules.Decision.ABORT_MATCH) {
             McGOPlugin plugin = McGOPlugin.getInstance();
             if (plugin != null && plugin.isEnabled()) {
                 Bukkit.getScheduler().runTask(plugin,

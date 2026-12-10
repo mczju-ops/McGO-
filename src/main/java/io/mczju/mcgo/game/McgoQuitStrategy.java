@@ -59,9 +59,20 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             session.onLeave(player);
         }
         // MGC 默认退出策略会 abortGame（整房关闭）。FFA 只要还有人，就保持房间运行。
-        boolean keepFfaRoom = session != null && session.isFfa()
-                && session.players().stream()
-                .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId()));
+        // 不只看 session：MGC 在调用策略前已经从 playerGameMap 移除玩家，session 可能已被清空。
+        boolean ffaRoom = (mcgoGame.getGameRoom() instanceof McGORoom room
+                && "FFA".equalsIgnoreCase(room.mode))
+                || (session != null && session.isFfa());
+        boolean hasOther = mcgoGame.getPlayers().stream()
+                .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId()))
+                || (session != null && session.players().stream()
+                .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId())));
+        boolean keepFfaRoom = ffaRoom && hasOther;
+        if (plugin.config().debug()) {
+            plugin.getLogger().info("McGO 退出：玩家=" + player.getName() + " 模式="
+                    + (ffaRoom ? "FFA" : "其它") + " 剩余=" + hasOther
+                    + " 保留房间=" + keepFfaRoom);
+        }
         if (!keepFfaRoom) {
             super.onPlayerQuit(player, reason);
         }

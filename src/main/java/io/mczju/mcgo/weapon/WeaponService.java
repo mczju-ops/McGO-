@@ -64,6 +64,8 @@ public final class WeaponService implements Listener {
     private final Map<UUID, Integer> lastShotTick = new HashMap<>();
     private final Map<UUID, BukkitTask> reloadTasks = new HashMap<>();
     private final Set<UUID> scoped = new HashSet<>();
+    /** 大厅靶场：允许无 MatchSession 时开火。 */
+    private final Set<UUID> rangePlayers = new HashSet<>();
     private final Set<UUID> bursting = new HashSet<>();
     private final Map<UUID, BukkitTask> autoTasks = new HashMap<>();
     /** 按住窗口：客户端按住右键约每 5t 才发一次 use 包，窗口内由 tick 补齐到精确射速。 */
@@ -90,6 +92,21 @@ public final class WeaponService implements Listener {
 
     public WeaponCatalog catalog() {
         return catalog;
+    }
+
+    /** 大厅靶场领取武器：无对局 session 时也允许使用。 */
+    public void giveRangeWeapon(Player player, WeaponSpec spec) {
+        if (player == null || spec == null) {
+            return;
+        }
+        rangePlayers.add(player.getUniqueId());
+        player.getInventory().setItem(0,
+                items.createWeapon(spec, spec.magazine(), false));
+        player.getInventory().setHeldItemSlot(0);
+    }
+
+    public boolean isRangePlayer(UUID uuid) {
+        return rangePlayers.contains(uuid);
     }
 
     /** 给投掷物/炸弹用：走同一套吸收与 lastDamager 结算，避免原版减伤干扰数值。 */
@@ -449,6 +466,7 @@ public final class WeaponService implements Listener {
         stopReload(player);
         bursting.remove(player.getUniqueId());
         scoped.remove(player.getUniqueId());
+        rangePlayers.remove(player.getUniqueId());
         lastShotTick.remove(player.getUniqueId());
     }
 
@@ -476,6 +494,9 @@ public final class WeaponService implements Listener {
     private void shoot(Player player, WeaponSpec spec) {
         MatchSession session = sessionOf(player);
         if (session == null) {
+            if (rangePlayers.contains(player.getUniqueId())) {
+                shootRange(player, spec);
+            }
             return;
         }
         Location eye = player.getEyeLocation();
@@ -630,7 +651,74 @@ public final class WeaponService implements Listener {
             return false;
         }
         MatchSession session = sessionOf(player);
-        return session != null && session.isCombatReady(player.getUniqueId());
+        if (session != null) {
+            return session.isCombatReady(player.getUniqueId());
+        }
+        return rangePlayers.contains(player.getUniqueId()) && !player.isDead();
+    }
+
+    /** 大厅靶场简化射击：命中非玩家 LivingEntity/方块，不写对局账本。 */
+    private void shootRange(Player player, WeaponSpec spec) {
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        double range = Math.min(catalog.maxRange(),
+                spec.isShotgun() ? spec.coneRange() : catalog.maxRange());
+
+        Sound fire = switch (spec.category().toUpperCase()) {
+            case "PISTOL", "SMG" -> Sound.ENTITY_BLAZE_HURT;
+            case "SHOTGUN" -> Sound.ENTITY_ENDER_DRAGON_HURT;
+            default -> Sound.ENTITY_GENERIC_EXPLODE;
+        };
+        player.playSound(player.getLocation(), fire, spec.suppressed() ? 0.5f : 1.0f, 1.0f);
+        player.playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+
+        RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
+                eye, direction, range, FluidCollisionMode.NEVER, true);
+        RayTraceResult entityHit = player.getWorld().rayTraceEntities(
+                eye, direction, range, 0.35,
+                entity -> entity instanceof LivingEntity living
+                        && !(living instanceof Player) && !living.isDead());
+        double blockDistance = blockHit == null ? Double.MAX_VALUE
+                : eye.toVector().distance(blockHit.getHitPosition());
+        double entityDistance = entityHit == null ? Double.MAX_VALUE
+                : eye.toVector().distance(entityHit.getHitPosition());
+        double visualDistance = blockHit == null ? range : blockDistance;
+        if (entityHit != null && entityDistance <= blockDistance
+                && entityHit.getHitEntity() instanceof LivingEntity target) {
+            visualDistance = entityDistance;
+            double damage = CombatMath.damage(spec.damage(),
+                    falloff(spec, entityDistance), 1.0, false);
+            damageService.apply(target, damage, player.getUniqueId());
+            ShopService shop = plugin.shopService();
+            if (shop != null) {
+                McGOPlayerData data = shop.data(player);
+                ShopCatalog.ShopItem hit = shop.equippedHit(data);
+                if (hit != null) {
+                    shop.spawnHit(player, hit, entityHit.getHitPosition()
+                            .toLocation(player.getWorld()));
+                }
+            }
+            player.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+        } else if (blockHit != null && blockHit.getHitBlock() != null) {
+            player.spawnParticle(Particle.BLOCK, blockHit.getHitPosition()
+                            .toLocation(player.getWorld()), 12, 0.2, 0.2, 0.2, 0,
+                    blockHit.getHitBlock().getBlockData());
+        }
+        ShopService shop = plugin.shopService();
+        if (shop != null) {
+            McGOPlayerData data = shop.data(player);
+            ShopCatalog.ShopItem trail = shop.equippedTrail(data);
+            int index = 0;
+            for (double step = 1.0; step < visualDistance; step += 1.0) {
+                Location point = eye.clone().add(direction.clone().multiply(step));
+                if (trail != null) {
+                    shop.spawnTrail(player, trail, point, index++);
+                } else {
+                    player.spawnParticle(Particle.CRIT, point, 1, 0, 0, 0, 0);
+                }
+            }
+        }
+        recoil(player, spec);
     }
 
     private boolean isHeadshot(LivingEntity entity, Vector hit) {

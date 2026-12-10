@@ -19,6 +19,93 @@ public final class LoadoutMenu {
     private LoadoutMenu() {
     }
 
+    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG"};
+
+    /** 大厅靶场选枪：不受对局 session 限制。 */
+    public static void openLobby(Player player) {
+        openLobby(player, "PISTOL");
+    }
+
+    public static void openLobby(Player player, String category) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.weapons() == null) {
+            return;
+        }
+        McGoMenuHolder holder = new McGoMenuHolder(McGoMenuHolder.Type.LOADOUT, null, null);
+        Inventory inventory = Bukkit.createInventory(holder, 54,
+                Component.text("McGO · 靶场选枪", NamedTextColor.GOLD, TextDecoration.BOLD));
+        holder.setInventory(inventory);
+        String selected = category == null ? "PISTOL" : category;
+        holder.category(selected);
+        for (int slot = 0; slot < 54; slot++) {
+            inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
+        }
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            String cat = CATEGORIES[i];
+            inventory.setItem(i, GuiItems.item(
+                    cat.equals(selected) ? Material.ENCHANTED_BOOK : Material.BOOK,
+                    Component.text(categoryName(cat), cat.equals(selected)
+                            ? NamedTextColor.GOLD : NamedTextColor.WHITE)));
+        }
+        int slot = 9;
+        for (WeaponSpec spec : plugin.weapons().weaponsByPrice(selected)) {
+            if (slot > 44) {
+                break;
+            }
+            holder.offers().put(slot, spec.id());
+            inventory.setItem(slot, GuiItems.item(icon(spec),
+                    Component.text(spec.name(), WeaponColors.of(spec.price()), TextDecoration.BOLD),
+                    Component.text(spec.description() == null ? "" : spec.description(),
+                            NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                    Component.text("左键领取并进入靶场", NamedTextColor.GREEN)
+                            .decoration(TextDecoration.ITALIC, false)));
+            slot++;
+        }
+        inventory.setItem(53, GuiItems.item(Material.ARROW,
+                Component.text("关闭", NamedTextColor.WHITE)));
+        player.openInventory(inventory);
+    }
+
+    public static void handleLobbyClick(Player player, McGoMenuHolder holder, int slot) {
+        if (slot >= 0 && slot < CATEGORIES.length) {
+            openLobby(player, CATEGORIES[slot]);
+            return;
+        }
+        if (slot == 53) {
+            player.closeInventory();
+            return;
+        }
+        String id = holder.offers().get(slot);
+        if (id == null) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null || plugin.weapons() == null || plugin.weaponService() == null) {
+            return;
+        }
+        WeaponSpec spec = plugin.weapons().weapon(id);
+        if (spec == null) {
+            return;
+        }
+        plugin.weaponService().giveRangeWeapon(player, spec);
+        player.closeInventory();
+        player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.7f, 1.2f);
+        player.sendActionBar(Component.text("已领取 " + spec.name() + " · 左键/右键使用",
+                NamedTextColor.GREEN));
+    }
+
+    private static String categoryName(String category) {
+        return switch (category.toUpperCase()) {
+            case "PISTOL" -> "手枪";
+            case "SMG" -> "冲锋枪";
+            case "RIFLE" -> "步枪";
+            case "SHOTGUN" -> "霰弹枪";
+            case "SNIPER" -> "狙击枪";
+            case "LMG" -> "轻机枪";
+            default -> category;
+        };
+    }
+
     public static void open(Player player, MatchSession session) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin == null || plugin.weapons() == null || session == null) {

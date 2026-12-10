@@ -342,10 +342,9 @@ public final class McGOPlugin extends JavaPlugin {
                                     return Command.SINGLE_SUCCESS;
                                 }
                                 McGOGame game = gameOf(player);
-                                if (game == null) {
-                                    player.sendMessage(Component.text("你还没有加入房间。"));
-                                } else if (game.session() != null
-                                        && (game.session().isFfa() || game.session().isTdm())) {
+                                if (game == null || game.session() == null) {
+                                    io.mczju.mcgo.ui.LoadoutMenu.openLobby(player);
+                                } else if (game.session().isFfa() || game.session().isTdm()) {
                                     game.session().openLoadout(player);
                                 } else {
                                     BuyMenu.open(player, game, "PISTOL");
@@ -359,7 +358,7 @@ public final class McGOPlugin extends JavaPlugin {
                                 }
                                 McGOGame game = gameOf(player);
                                 if (game == null || game.session() == null) {
-                                    player.sendMessage(Component.text("你还没有加入对局。"));
+                                    io.mczju.mcgo.ui.LoadoutMenu.openLobby(player);
                                 } else {
                                     game.session().openLoadout(player);
                                 }

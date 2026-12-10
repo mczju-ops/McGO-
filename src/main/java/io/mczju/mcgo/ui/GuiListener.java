@@ -37,6 +37,8 @@ public final class GuiListener implements Listener {
             case LOADOUT -> {
                 if (holder.game() != null && holder.game().session() != null) {
                     LoadoutMenu.handleClick(player, holder, slot, holder.game().session());
+                } else {
+                    LoadoutMenu.handleLobbyClick(player, holder, slot);
                 }
             }
             case CODEX -> CodexMenu.handleClick(player, holder, slot);
