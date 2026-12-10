@@ -154,7 +154,7 @@ public final class TeamMenu {
                     player.sendMessage(Component.text("只有房主能开始对局。", NamedTextColor.RED));
                     return;
                 }
-                if (!session.isFfa() && (session.teamCount(TeamColor.RED) == 0
+                if (!session.isFfa() && !session.isBio() && (session.teamCount(TeamColor.RED) == 0
                         || session.teamCount(TeamColor.BLUE) == 0)) {
                     player.sendMessage(Component.text("红蓝两队各至少 1 人才能开始。", NamedTextColor.RED));
                     return;

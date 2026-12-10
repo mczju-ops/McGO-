@@ -1298,7 +1298,7 @@ public final class MatchSession {
         bukkitPlayer.setFoodLevel(20);
         bukkitPlayer.setSaturation(5f);
         bukkitPlayer.setExhaustion(0f);
-        if (!isFfa() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
+        if (!isFfa() && !isBio() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
             assignTeam(player.getUniqueId());
         }
         McGOPlugin plugin = McGOPlugin.getInstance();
@@ -2029,7 +2029,14 @@ public final class MatchSession {
         if (player.getGameMode() == GameMode.SPECTATOR) {
             return;
         }
-        applyAbsorption(player, isDefuse() ? armorLevel(player.getUniqueId()) : 2);
+        // 死斗/TDM 免费自带甲 II；爆破与生化按「本回合是否买了防弹衣」给（0 = 没有甲）。
+        int level = (isDefuse() || isBio()) ? armorLevel(player.getUniqueId()) : 2;
+        applyAbsorption(player, level);
+    }
+
+    /** 购买/退款防弹衣后立刻刷新吸收（含 ABSORPTION 效果与 MAX_ABSORPTION）。 */
+    public void refreshArmor(Player player) {
+        applyAbsorptionEffect(player);
     }
 
     private void applyAbsorption(Player player, int level) {
@@ -2499,6 +2506,9 @@ public final class MatchSession {
         McGOPlugin plugin = McGOPlugin.getInstance();
         player.setGameMode(GameMode.ADVENTURE);
         clearMatchItems(player);
+        // 生化每回合重置防弹衣：上一回合买的甲不带入下一回合（钱也清零重发 3000）。
+        armorLevel.remove(player.getUniqueId());
+        clearAbsorptionEffect(player);
         if (plugin != null) {
             io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
             if (plugin.weaponService() != null && plugin.weapons() != null) {
@@ -2567,14 +2577,7 @@ public final class MatchSession {
         McGOPlugin plugin = McGOPlugin.getInstance();
         phase = MatchPhase.LIVE;
         bioSecondsLeft = 150;
-        for (PlayerExt ext : players()) {
-            Player player = ext.player();
-            Location spawn = bioSpawn(player);
-            if (spawn != null) {
-                player.teleport(spawn);
-            }
-            markSpawnProtected(ext.getUniqueId(), 30);
-        }
+        // 人类已经在倒计时前被送进地图；感染时**原地**变僵尸，不再统一传送（否则阵型全乱）。
         int zombieCount = io.mczju.mcgo.game.bio.ZombiePicker.count(players().size(), 20, 1);
         List<PlayerExt> pool = new ArrayList<>(players());
         java.util.Collections.shuffle(pool, random);

@@ -324,7 +324,7 @@ public final class BuyMenu {
                 return;
             }
             session.setArmor(player.getUniqueId(), 0);
-            player.setAbsorptionAmount(0);
+            session.refreshArmor(player);
             session.addMoney(player.getUniqueId(), price);
             player.sendMessage(Component.text("已退款防弹衣。", NamedTextColor.GREEN));
             open(player, game, "EQUIPMENT");
@@ -343,7 +343,7 @@ public final class BuyMenu {
             return;
         }
         session.setArmor(player.getUniqueId(), level);
-        player.setAbsorptionAmount(level == 2 ? 12.0 : 8.0);
+        session.refreshArmor(player);
         player.sendMessage(Component.text("已购买防弹衣。", NamedTextColor.GREEN));
         open(player, game, "EQUIPMENT");
     }
