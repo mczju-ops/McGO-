@@ -71,7 +71,39 @@ public final class BioListener implements Listener {
         event.setCancelled(true);
         if (BioKit.ITEM_ZOMBIE_SKILL.equals(id) && session.isZombie(player.getUniqueId())) {
             useZombieSkill(player);
+        } else if (BioKit.ITEM_BERSERK.equals(id)) {
+            useBerserk(player, session);
         }
+    }
+
+    /** 暴走：失去全部枪械，换桃木剑 + 抗性 IV + 生命恢复 I 20 秒（docs/design/13 §3.6）。 */
+    private void useBerserk(Player player, MatchSession session) {
+        if (session.isZombie(player.getUniqueId()) || session.isBioEliminated(player.getUniqueId())) {
+            return;
+        }
+        if (session.phase() != io.mczju.mcgo.game.MatchPhase.LIVE) {
+            return;
+        }
+        player.getInventory().setItem(4, null);
+        if (plugin.weaponService() != null) {
+            plugin.weaponService().resetCombatState(player);
+            plugin.weaponService().removeMcgoItems(player);
+            player.getInventory().setItem(2, plugin.weaponService().items().createPeachSword());
+        }
+        if (plugin.grenades() != null) {
+            plugin.grenades().removeItems(player);
+        }
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 20 * 20, 3,
+                false, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 20 * 20, 0,
+                false, false, false));
+        player.showTitle(net.kyori.adventure.title.Title.title(
+                Component.text("暴走", NamedTextColor.GOLD),
+                Component.text("桃木剑 · 抗性 IV · 恢复 I（20 秒）", NamedTextColor.GRAY),
+                net.kyori.adventure.title.Title.Times.times(java.time.Duration.ZERO,
+                        java.time.Duration.ofMillis(1200), java.time.Duration.ofMillis(300))));
+        player.getWorld().playSound(player.getLocation(),
+                org.bukkit.Sound.ENTITY_WITHER_SPAWN, 0.5f, 1.4f);
     }
 
     /** 狂暴：30s 冷却、6 秒 速度 IV + 力量 IV；结束后把常驻速度 II 挂回去。 */

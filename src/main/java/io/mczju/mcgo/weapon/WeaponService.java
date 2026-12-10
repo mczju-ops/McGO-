@@ -718,6 +718,7 @@ public final class WeaponService implements Listener {
             session.markWeapon(target.getUniqueId(), spec.name());
             session.markDamaged(target.getUniqueId());
             damageService.apply(target, damage, player.getUniqueId());
+            shotgunKnockback(player, target);
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
         }
@@ -737,9 +738,26 @@ public final class WeaponService implements Listener {
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
             damageService.apply(monster, damage, player.getUniqueId());
+            shotgunKnockback(player, monster);
             hitParticles(session, player, monster, false, true);
             hitSound(session, monster, false);
         }
+    }
+
+    /**
+     * 霰弹枪击退：沿「射手 → 目标」的水平方向推一下，并给一点上抛。
+     *
+     * <p>必须在 {@code damageService.apply()} **之后**调：那里会在 finally 里把速度还原成受伤前的值
+     * （枪械默认无击退），提前设会被冲掉。
+     */
+    private void shotgunKnockback(Player shooter, LivingEntity target) {
+        Vector push = target.getLocation().toVector().subtract(shooter.getLocation().toVector());
+        if (push.lengthSquared() < 0.01) {
+            push = shooter.getEyeLocation().getDirection().clone();
+        }
+        Vector velocity = target.getVelocity().add(push.normalize().multiply(0.45));
+        velocity.setY(Math.max(velocity.getY(), 0.18));
+        target.setVelocity(velocity);
     }
 
     /**

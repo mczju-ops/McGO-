@@ -48,14 +48,17 @@ public final class DeathService implements Listener {
         String weapon = session.weaponOf(victim.getUniqueId());
         boolean headshot = session.consumeHeadshot(victim.getUniqueId());
         session.broadcastKill(killer, victim.getUniqueId(), weapon, headshot);
-        if (plugin.weaponService() != null) {
-            plugin.weaponService().clearDamager(victim);
-        }
 
         if (session.isBio()) {
-            // 生化：僵尸死亡按「刀杀永久出局 / 否则重生」处理；人类死亡已在 BioListener 里被转化为僵尸。
+            // 生化：必须先判「最后一击来源」再清，否则刀杀会被当成普通死亡而复活。
             session.onBioDeath(victim);
+            if (plugin.weaponService() != null) {
+                plugin.weaponService().clearDamager(victim);
+            }
             return;
+        }
+        if (plugin.weaponService() != null) {
+            plugin.weaponService().clearDamager(victim);
         }
 
         if (session.isDefuse()) {

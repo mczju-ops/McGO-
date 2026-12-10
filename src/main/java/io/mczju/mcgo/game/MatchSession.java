@@ -93,6 +93,10 @@ public final class MatchSession {
     private final Set<UUID> bioEliminated = new HashSet<>();
     private BukkitTask bioTask;
     private int bioSecondsLeft;
+    /** 本回合开局人类数（暴走阈值用）。 */
+    private int bioInitialHumans;
+    /** 本回合是否已经发过暴走强化剂。 */
+    private boolean bioBerserkGiven;
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
@@ -2139,22 +2143,24 @@ public final class MatchSession {
             TeamColor team = teams.get(uuid);
             boolean dead = isDead(uuid);
             boolean spectator = isSpectator(uuid);
+            boolean zombie = modeType == Mode.BIOCHEM && bioZombies.contains(uuid);
             int value = modeType == Mode.BIOCHEM ? pointsOf(uuid) : killsOf(uuid);
             int rank = ranks.getOrDefault(uuid, 0);
-            String signature = shortName + '|' + team + '|' + dead + '|' + spectator
+            String signature = shortName + '|' + team + '|' + dead + '|' + spectator + '|' + zombie
                     + '|' + value + '|' + rank + '|' + ext.getName();
             if (!signature.equals(tabCache.get(uuid))) {
                 tabCache.put(uuid, signature);
-                player.playerListName(tabName(ext, team, dead, spectator, value, rank));
+                player.playerListName(tabName(ext, team, dead, spectator, zombie, value, rank));
             }
             player.sendPlayerListHeaderAndFooter(header, footer);
         }
     }
 
     private Component tabName(PlayerExt ext, TeamColor team, boolean dead, boolean spectator,
-                              int value, int rank) {
+                              boolean zombie, int value, int rank) {
         NamedTextColor color = dead || spectator
                 ? NamedTextColor.GRAY
+                : zombie ? NamedTextColor.GREEN
                 : team == null ? NamedTextColor.WHITE : team.color();
         // 删除线要逐段加：Adventure 的子组件不继承父级 decoration。
         Component prefix = Component.text("[" + shortRoomName() + "] ", NamedTextColor.DARK_GRAY)
@@ -2484,6 +2490,7 @@ public final class MatchSession {
         bioEliminated.clear();
         phase = MatchPhase.PREP;
         bioSecondsLeft = 30;
+        bioBerserkGiven = false;
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
             if (ext.player().isOnline()) {
@@ -2578,6 +2585,7 @@ public final class MatchSession {
         phase = MatchPhase.LIVE;
         bioSecondsLeft = 150;
         // 人类已经在倒计时前被送进地图；感染时**原地**变僵尸，不再统一传送（否则阵型全乱）。
+        bioInitialHumans = players().size();
         int zombieCount = io.mczju.mcgo.game.bio.ZombiePicker.count(players().size(), 20, 1);
         List<PlayerExt> pool = new ArrayList<>(players());
         java.util.Collections.shuffle(pool, random);
@@ -2686,9 +2694,39 @@ public final class MatchSession {
         }
         if (bioAliveHumans().isEmpty()) {
             endBioRound(false);
-        } else if (bioAliveZombies().isEmpty()) {
-            endBioRound(true);
+            return;
         }
+        if (bioAliveZombies().isEmpty()) {
+            endBioRound(true);
+            return;
+        }
+        checkBerserk();
+    }
+
+    /**
+     * 暴走：存活人类 ≤ max(1, floor(开局人类 × 20%)) 时，给每名幸存人类一瓶强化剂（每回合一次）。
+     *
+     * <p>阈值用「≤」而不是草案的「<」：5 人房 floor(4×0.2)=0，严格小于永远不触发；
+     * 改成 ≤ 后小房间自然退化为「最后 1 人暴走」。
+     */
+    private void checkBerserk() {
+        if (bioBerserkGiven || phase != MatchPhase.LIVE) {
+            return;
+        }
+        int alive = bioAliveHumans().size();
+        if (!io.mczju.mcgo.game.bio.BerserkRules.shouldTrigger(alive, bioInitialHumans)) {
+            return;
+        }
+        bioBerserkGiven = true;
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        for (Player player : bioAliveHumans()) {
+            player.getInventory().setItem(4, io.mczju.mcgo.game.bio.BioKit.berserkItem(plugin));
+            player.showTitle(Title.title(Component.text("暴走开启", NamedTextColor.GOLD),
+                    Component.text("右键使用，拿起桃木剑", NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+        }
+        msgAll(Component.text("[暴走] ", NamedTextColor.GOLD)
+                .append(Component.text("最后 " + alive + " 名人类获得了暴走强化剂", NamedTextColor.YELLOW)));
     }
 
     private List<Player> bioAliveHumans() {
@@ -2759,6 +2797,7 @@ public final class MatchSession {
         bioEliminated.clear();
         phase = MatchPhase.PREP;
         bioSecondsLeft = 30;
+        bioBerserkGiven = false;
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
             if (ext.player().isOnline()) {
