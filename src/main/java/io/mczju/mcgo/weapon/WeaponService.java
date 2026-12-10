@@ -94,6 +94,11 @@ public final class WeaponService implements Listener {
         return damageService.lastDamager(victim);
     }
 
+    /** 最后一击的伤害类型（生化：刀杀 / 生化手雷 = 永久出局）。 */
+    public DamageKind lastKind(Player victim) {
+        return damageService.lastKind(victim);
+    }
+
     public void clearDamager(Player victim) {
         damageService.clear(victim);
     }

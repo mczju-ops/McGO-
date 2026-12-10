@@ -150,6 +150,7 @@ public final class McGOPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new DeathService(this), this);
         getServer().getPluginManager().registerEvents(new InventoryGuard(this), this);
         getServer().getPluginManager().registerEvents(new PlayerSurvivalListener(this), this);
+        getServer().getPluginManager().registerEvents(new io.mczju.mcgo.game.bio.BioListener(this), this);
         getServer().getPluginManager().registerEvents(new BuyHotkeyListener(), this);
         getServer().getPluginManager().registerEvents(new LeaveReturnListener(this), this);
         registerCommands();

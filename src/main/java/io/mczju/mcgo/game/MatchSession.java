@@ -6,6 +6,7 @@ import com.github.mczjuops.mczjugamecore.game.kit.hud.Sidebar;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.config.Messages;
+import io.mczju.mcgo.combat.DamageKind;
 import io.mczju.mcgo.game.mode.Mode;
 import io.mczju.mcgo.player.McGOPlayerData;
 import io.mczju.mcgo.ui.GameMenu;
@@ -87,6 +88,11 @@ public final class MatchSession {
     private final Map<UUID, Integer> spawnProtectionUntil = new HashMap<>();
     /** 爆破中途加入的观战者；下一回合准备时转正（02 §6）。 */
     private final Set<UUID> spectators = new HashSet<>();
+    /** 生化：僵尸阵营 / 本回合永久出局。 */
+    private final Set<UUID> bioZombies = new HashSet<>();
+    private final Set<UUID> bioEliminated = new HashSet<>();
+    private BukkitTask bioTask;
+    private int bioSecondsLeft;
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
     private final Map<UUID, List<Component>> sidebarLines = new HashMap<>();
@@ -578,6 +584,10 @@ public final class MatchSession {
             return;
         }
         ensureTabTask();
+        if (isBio()) {
+            startBio();
+            return;
+        }
         if (isFfa()) {
             // 房主点开始后直接进入对局；不再额外等 10s 倒计时。
             beginLive();
@@ -1140,6 +1150,10 @@ public final class MatchSession {
             tabTask.cancel();
             tabTask = null;
         }
+        if (bioTask != null) {
+            bioTask.cancel();
+            bioTask = null;
+        }
         if (matchEndTask != null) {
             matchEndTask.cancel();
             matchEndTask = null;
@@ -1175,6 +1189,9 @@ public final class MatchSession {
                     continue;
                 }
                 resetTab(player.player());
+                if (isBio()) {
+                    io.mczju.mcgo.game.bio.BioKit.restore(player.player());
+                }
                 if (plugin.weaponService() != null) {
                     plugin.weaponService().resetCombatState(player.player());
                     plugin.weaponService().removeMcgoItems(player.player());
@@ -2421,6 +2438,386 @@ public final class MatchSession {
     private String formatSeconds(int totalSeconds) {
         int seconds = Math.max(0, totalSeconds);
         return String.format("%02d:%02d", seconds / 60, seconds % 60);
+    }
+
+    // ------------------------------------------------------------------
+    // 生化（0015）
+    // ------------------------------------------------------------------
+
+    public boolean isBio() {
+        return modeType == Mode.BIOCHEM;
+    }
+
+    public boolean isZombie(UUID uuid) {
+        return bioZombies.contains(uuid);
+    }
+
+    public boolean isBioEliminated(UUID uuid) {
+        return bioEliminated.contains(uuid);
+    }
+
+    private int bioTotalRounds() {
+        long rounds = room.winRounds == null ? 9L : room.winRounds;
+        return (int) Math.max(5L, Math.min(13L, rounds));
+    }
+
+    /** 生化一局的开场：清理装备、发白色皮革甲、每人 3000 预算、进 30s 准备。 */
+    public void startBio() {
+        roundNumber = 1;
+        bioZombies.clear();
+        bioEliminated.clear();
+        phase = MatchPhase.PREP;
+        bioSecondsLeft = 30;
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            if (!player.isOnline()) {
+                continue;
+            }
+            money.put(ext.getUniqueId(), 3000);
+            player.setGameMode(GameMode.ADVENTURE);
+            clearMatchItems(player);
+            io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
+            Location wait = respawnLocation(player);
+            if (wait != null) {
+                player.teleport(wait);
+            }
+            applyMatchEffects(player);
+        }
+        ensureSidebar();
+        ensureTabTask();
+        if (bioTask != null) {
+            bioTask.cancel();
+        }
+        bioTask = Bukkit.getScheduler().runTaskTimer(plugin, this::bioTick, 0L, 20L);
+    }
+
+    private void bioTick() {
+        if (phase == MatchPhase.PREP) {
+            if (bioSecondsLeft <= 10 && bioSecondsLeft > 0) {
+                for (PlayerExt ext : players()) {
+                    Player player = ext.player();
+                    player.showTitle(Title.title(
+                            Component.text(bioSecondsLeft, NamedTextColor.GOLD),
+                            Component.text("僵尸即将出现", NamedTextColor.RED),
+                            Title.Times.times(Duration.ZERO, Duration.ofMillis(800), Duration.ofMillis(200))));
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, 1.2f);
+                }
+            }
+            if (bioSecondsLeft <= 0) {
+                beginBioLive();
+                return;
+            }
+            bioSecondsLeft--;
+            return;
+        }
+        if (phase != MatchPhase.LIVE) {
+            return;
+        }
+        if (bioSecondsLeft == 120 || bioSecondsLeft == 60) {
+            McGOPlugin plugin = McGOPlugin.getInstance();
+            if (plugin != null && plugin.supply() != null) {
+                plugin.supply().spawnWave(room.getRoomName(), 5);
+            }
+        }
+        if (bioSecondsLeft <= 0) {
+            endBioRound(true);
+            return;
+        }
+        bioSecondsLeft--;
+    }
+
+    private void beginBioLive() {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        phase = MatchPhase.LIVE;
+        bioSecondsLeft = 150;
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            Location spawn = bioSpawn(player);
+            if (spawn != null) {
+                player.teleport(spawn);
+            }
+            markSpawnProtected(ext.getUniqueId(), 30);
+        }
+        int zombieCount = io.mczju.mcgo.game.bio.ZombiePicker.count(players().size(), 20, 1);
+        List<PlayerExt> pool = new ArrayList<>(players());
+        java.util.Collections.shuffle(pool, random);
+        for (int i = 0; i < zombieCount && i < pool.size(); i++) {
+            convertToZombie(pool.get(i).player());
+        }
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            player.showTitle(Title.title(Component.text("感染开始", NamedTextColor.RED),
+                    Component.text("人类 " + bioAliveHumans().size() + " · 僵尸 "
+                            + bioAliveZombies().size(), NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300))));
+        }
+    }
+
+    /** 人类被击杀 → 原地变成僵尸。由 BioListener 在致死伤害结算前调用。 */
+    public void convertToZombie(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        if (bioZombies.contains(uuid)) {
+            return;
+        }
+        bioZombies.add(uuid);
+        bioEliminated.remove(uuid);
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        clearMatchItems(player);
+        if (plugin != null && plugin.weaponService() != null) {
+            io.mczju.mcgo.game.bio.BioKit.applyZombie(plugin, player, plugin.weaponService().items());
+        }
+        player.setGameMode(GameMode.ADVENTURE);
+        player.setHealth(20.0);
+        markSpawnProtected(uuid, 30);
+        player.showTitle(Title.title(Component.text("你被感染了", NamedTextColor.RED),
+                Component.text("人类还剩 " + bioAliveHumans().size(), NamedTextColor.GRAY),
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(300))));
+        msgAll(Component.text("[感染] ", NamedTextColor.RED)
+                .append(Component.text(player.getName(), NamedTextColor.WHITE))
+                .append(Component.text(" 变成了僵尸", NamedTextColor.RED)));
+        checkBioEnd();
+    }
+
+    /** 僵尸死亡：被小刀/生化手雷 → 永久出局；否则 1.5 秒后在生化重生点复活。 */
+    public void onBioDeath(Player victim) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        UUID uuid = victim.getUniqueId();
+        DamageKind kind = plugin != null && plugin.weaponService() != null
+                ? plugin.weaponService().lastKind(victim) : null;
+        boolean permanent = kind == DamageKind.KNIFE || kind == DamageKind.TRUE;
+        if (!bioZombies.contains(uuid)) {
+            convertToZombie(victim);
+            return;
+        }
+        if (permanent) {
+            bioEliminated.add(uuid);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!victim.isOnline()) {
+                    return;
+                }
+                victim.spigot().respawn();
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!victim.isOnline()) {
+                        return;
+                    }
+                    victim.setGameMode(GameMode.SPECTATOR);
+                    Location spectator = spectatorSpawn(victim);
+                    if (spectator != null) {
+                        victim.teleport(spectator);
+                    }
+                    victim.showTitle(Title.title(Component.text("你已出局", NamedTextColor.GRAY),
+                            Component.text("本回合观战", NamedTextColor.DARK_GRAY),
+                            Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(300))));
+                }, 2L);
+            }, 1L);
+        } else {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!victim.isOnline()) {
+                    return;
+                }
+                victim.spigot().respawn();
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!victim.isOnline()) {
+                        return;
+                    }
+                    bioZombies.add(uuid);
+                    clearMatchItems(victim);
+                    if (plugin != null && plugin.weaponService() != null) {
+                        io.mczju.mcgo.game.bio.BioKit.applyZombie(plugin, victim, plugin.weaponService().items());
+                    }
+                    victim.setGameMode(GameMode.ADVENTURE);
+                    Location spawn = bioSpawn(victim);
+                    if (spawn != null) {
+                        victim.teleport(spawn);
+                    }
+                    markSpawnProtected(uuid, 30);
+                }, 2L);
+            }, 1L);
+        }
+        checkBioEnd();
+    }
+
+    private void checkBioEnd() {
+        if (phase != MatchPhase.LIVE) {
+            return;
+        }
+        if (bioAliveHumans().isEmpty()) {
+            endBioRound(false);
+        } else if (bioAliveZombies().isEmpty()) {
+            endBioRound(true);
+        }
+    }
+
+    private List<Player> bioAliveHumans() {
+        List<Player> list = new ArrayList<>();
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            UUID uuid = ext.getUniqueId();
+            if (bioZombies.contains(uuid) || bioEliminated.contains(uuid)) {
+                continue;
+            }
+            list.add(player);
+        }
+        return list;
+    }
+
+    private List<Player> bioAliveZombies() {
+        List<Player> list = new ArrayList<>();
+        for (UUID uuid : bioZombies) {
+            if (bioEliminated.contains(uuid)) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && player.isOnline()) {
+                list.add(player);
+            }
+        }
+        return list;
+    }
+
+    private void endBioRound(boolean humanWin) {
+        if (phase != MatchPhase.LIVE) {
+            return;
+        }
+        phase = MatchPhase.ROUND_END;
+        if (bioTask != null) {
+            bioTask.cancel();
+            bioTask = null;
+        }
+        for (PlayerExt ext : players()) {
+            UUID uuid = ext.getUniqueId();
+            boolean zombie = bioZombies.contains(uuid);
+            if (!bioEliminated.contains(uuid) && zombie != humanWin) {
+                addPoint(uuid, 1);
+            }
+            Player player = ext.player();
+            player.showTitle(Title.title(
+                    Component.text(humanWin ? "人类守住了" : "僵尸占领了全场",
+                            humanWin ? NamedTextColor.GREEN : NamedTextColor.RED),
+                    Component.text("第 " + roundNumber + " / " + bioTotalRounds() + " 回合",
+                            NamedTextColor.GRAY),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(1800), Duration.ofMillis(400))));
+        }
+        Bukkit.getScheduler().runTaskLater(McGOPlugin.getInstance(), () -> {
+            if (roundNumber >= bioTotalRounds()) {
+                finishBioMatch();
+            } else {
+                nextBioRound();
+            }
+        }, 20L * 8);
+    }
+
+    private void nextBioRound() {
+        roundNumber++;
+        bioZombies.clear();
+        bioEliminated.clear();
+        phase = MatchPhase.PREP;
+        bioSecondsLeft = 30;
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        for (PlayerExt ext : players()) {
+            Player player = ext.player();
+            if (!player.isOnline()) {
+                continue;
+            }
+            player.setGameMode(GameMode.ADVENTURE);
+            clearMatchItems(player);
+            if (plugin != null) {
+                io.mczju.mcgo.game.bio.BioKit.applyHuman(plugin, player);
+            }
+            money.put(ext.getUniqueId(), 3000);
+            Location wait = respawnLocation(player);
+            if (wait != null) {
+                player.teleport(wait);
+            }
+            applyMatchEffects(player);
+            markSpawnProtected(ext.getUniqueId(), 20);
+        }
+        if (bioTask == null && plugin != null) {
+            bioTask = Bukkit.getScheduler().runTaskTimer(plugin, this::bioTick, 0L, 20L);
+        }
+    }
+
+    private void finishBioMatch() {
+        phase = MatchPhase.ENDED;
+        Player best = null;
+        int bestPoints = -1;
+        for (PlayerExt ext : players()) {
+            int points = pointsOf(ext.getUniqueId());
+            if (points > bestPoints) {
+                bestPoints = points;
+                best = ext.player();
+            }
+        }
+        String winner = best == null ? "无人" : best.getName();
+        for (PlayerExt ext : players()) {
+            ext.player().showTitle(Title.title(Component.text("生化结束", NamedTextColor.GOLD),
+                    Component.text(winner + " 获胜（" + Math.max(0, bestPoints) + " 分）", NamedTextColor.WHITE),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(3000), Duration.ofMillis(500))));
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (plugin != null && plugin.isEnabled()) {
+                com.github.mczjuops.mczjugamecore.MCZJUGameCore.getGameManager().endGame(game);
+            }
+        }, 20L * 15);
+    }
+
+    private Location bioSpawn(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(), "bio", random);
+            if (spawn != null) {
+                return spawn;
+            }
+            spawn = plugin.roomBindings().randomSpawn(room.getRoomName(), "ffa", random);
+            if (spawn != null) {
+                return spawn;
+            }
+        }
+        return respawnLocation(player);
+    }
+
+    private Location spectatorSpawn(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            var binding = plugin.roomBindings().get(room.getRoomName());
+            if (binding != null && binding.spectator != null) {
+                return binding.spectator;
+            }
+        }
+        return respawnLocation(player);
+    }
+
+    private void clearMatchItems(Player player) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        if (plugin.weaponService() != null) {
+            plugin.weaponService().resetCombatState(player);
+            plugin.weaponService().removeMcgoItems(player);
+        }
+        if (plugin.grenades() != null) {
+            plugin.grenades().removeItems(player);
+        }
+        if (plugin.bombService() != null) {
+            plugin.bombService().removeItems(player);
+        }
+    }
+
+    private void msgAll(Component message) {
+        for (PlayerExt ext : players()) {
+            if (ext.player() != null && ext.player().isOnline()) {
+                ext.player().sendMessage(message);
+            }
+        }
     }
 
     private String modeName() {

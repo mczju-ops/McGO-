@@ -147,6 +147,29 @@ public final class ItemFactory {
         return createKnife("default");
     }
 
+    /**
+     * 桃木剑（生化暴走）：木剑 + 锋利 600。
+     *
+     * <p>不加 ATTACK_DAMAGE 修饰符——木剑自带 +4 会保留，锋利 600 的 300.5 叠在上面 → 305.5；
+     * 同时打上小刀 PDC，这样近战过滤、击杀播报都按「小刀」走。
+     */
+    public ItemStack createPeachSword() {
+        ItemStack stack = new ItemStack(Material.WOODEN_SWORD);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return stack;
+        }
+        meta.setUnbreakable(true);
+        meta.addEnchant(Enchantment.SHARPNESS, 600, true);
+        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_ATTRIBUTES,
+                ItemFlag.HIDE_UNBREAKABLE);
+        meta.displayName(Component.text("桃木剑", NamedTextColor.GOLD, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.getPersistentDataContainer().set(knifeKey, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
     /** 按玩家已装备的皮肤生成小刀；伤害恒 20，只改材质/名称。 */
     public ItemStack createKnife(String skinId) {
         McGOPlugin plugin = McGOPlugin.getInstance();

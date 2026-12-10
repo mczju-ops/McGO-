@@ -52,6 +52,12 @@ public final class DeathService implements Listener {
             plugin.weaponService().clearDamager(victim);
         }
 
+        if (session.isBio()) {
+            // 生化：僵尸死亡按「刀杀永久出局 / 否则重生」处理；人类死亡已在 BioListener 里被转化为僵尸。
+            session.onBioDeath(victim);
+            return;
+        }
+
         if (session.isDefuse()) {
             // 爆破：先判全灭，再立刻回等待区复活（02 §5.6：死亡自动复活在等待区）。
             session.onDefuseDeath(victim);
