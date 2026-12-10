@@ -27,7 +27,7 @@ public final class ConfigManager {
         plugin.reloadConfig();
         FileConfiguration config = plugin.getConfig();
 
-        int roomCount = Math.max(1, Math.min(20, config.getInt("rooms.default-count", 3)));
+        int roomCount = Math.max(0, Math.min(20, config.getInt("rooms.default-count", 0)));
         String world = config.getString("lobby.world", "lobby");
         double x = config.getDouble("lobby.spawn.x", 0);
         double y = config.getDouble("lobby.spawn.y", 65);
@@ -72,7 +72,7 @@ public final class ConfigManager {
             boolean debug
     ) {
         public static Snapshot defaults() {
-            return new Snapshot(3, "lobby", 0, 65, 0, 0, 0, false);
+            return new Snapshot(0, "lobby", 0, 65, 0, 0, 0, false);
         }
     }
 }

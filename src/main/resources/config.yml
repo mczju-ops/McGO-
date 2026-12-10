@@ -1,6 +1,7 @@
 # McGO 主配置（M0 最小集；后续按 docs/data/round-rules.yml 扩展）
 rooms:
-  default-count: 3
+  # 0 = 不自动创建默认房间；房间用 /mcgoop room create 手动建。
+  default-count: 0
 lobby:
   world: lobby
   spawn:
