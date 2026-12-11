@@ -604,6 +604,8 @@ public final class MatchSession {
             // 前缀与友伤由我们自己控制：前缀走 TabManager，友伤由房间开关决定。
             teamSession.tabPrefixes(false);
             teamSession.friendlyFire(friendlyFireEnabled());
+            // 语音组由 MatchSession 在对局开始/人员变动/结束时显式 sync，不在 assign 时自动触发。
+            teamSession.voiceGroups(true);
         }
         return teamSession;
     }
@@ -649,6 +651,47 @@ public final class MatchSession {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 队伍语音（Simple Voice Chat，经 MGC TeamSession）
+    // ------------------------------------------------------------------
+
+    /**
+     * 对局开始/对局中人员变动时重建队伍语音组。
+     *
+     * <p>只在 {@link TeamVoicePolicy#shouldSync} 为真时执行；WAITING/COUNTDOWN 不接管，
+     * 让玩家继续用公共麦。MGC 的 {@code syncVoiceGroups()} 会先清旧组再按当前在线成员建组，
+     * 所以不能在每个 assign 后调用，否则整局玩家会反复进出语音组。
+     */
+    private void syncTeamVoice() {
+        if (!TeamVoicePolicy.shouldSync(modeType, phase)) {
+            return;
+        }
+        try {
+            teamSession().syncVoiceGroups();
+        } catch (RuntimeException error) {
+            warnVoice("同步队伍语音失败", error);
+        }
+    }
+
+    /** 对局结束/中止/换局前清掉本局创建的语音组；只清 MGC 账本里的组。 */
+    private void clearTeamVoice() {
+        if (teamSession == null) {
+            return;
+        }
+        try {
+            teamSession.cleanupVoiceGroups();
+        } catch (RuntimeException error) {
+            warnVoice("清理队伍语音失败", error);
+        }
+    }
+
+    private void warnVoice(String message, RuntimeException error) {
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null) {
+            plugin.getLogger().warning(message + "：" + error.getMessage());
+        }
+    }
+
     public List<PlayerExt> players() {
         return new ArrayList<>(game.getPlayers());
     }
@@ -669,6 +712,8 @@ public final class MatchSession {
         if (phase == MatchPhase.LIVE || phase == MatchPhase.COUNTDOWN) {
             return;
         }
+        // 上一局如果异常残留了语音组，先清掉；本局真正接管要等到对局内阶段。
+        clearTeamVoice();
         // 房间模式可能在「上一局结束后、这一局开始前」被改过：session 的枚举要在这里重新同步，
         // 否则这一局还会按旧模式跑（用户 2026-12-11 实测到的遗留 bug）。
         syncModeFromRoom();
@@ -725,6 +770,8 @@ public final class MatchSession {
         if (!isFfa()) {
             assignBalanced();
         }
+        // 对局开始：TDM / 幽灵在这里建立红蓝队伍语音组；FFA 由规则层自动跳过。
+        syncTeamVoice();
         nameTagsDirty = true;
         for (PlayerExt player : players()) {
             if (isFfa() || isTdm()) {
@@ -819,6 +866,8 @@ public final class MatchSession {
         redRewardRound = 1;
         blueRewardRound = 1;
         beginPrep(DEFUSE_BUY_SECONDS, MatchPhase.PREP, "第 1 回合");
+        // 爆破进 PREP 即算进入对局：此时建红蓝队伍语音组，等待区/倒计时不接管。
+        syncTeamVoice();
     }
 
     /**
@@ -847,6 +896,10 @@ public final class MatchSession {
         Set<UUID> diedThisRound = new HashSet<>(dead);
         diedThisRound.addAll(promoted);
         dead.clear();
+        // 对局中人员变动：爆破下一回合有观战者转正时，重算红蓝队伍语音。
+        if (!promoted.isEmpty()) {
+            syncTeamVoice();
+        }
 
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin == null || !plugin.isEnabled()) {
@@ -1211,6 +1264,8 @@ public final class MatchSession {
 
     private void endMatch() {
         phase = MatchPhase.ENDED;
+        // 对局结束：清掉本局语音组，回公共麦；不要留到结算界面。
+        clearTeamVoice();
         if (roundTask != null) {
             roundTask.cancel();
             roundTask = null;
@@ -1347,6 +1402,8 @@ public final class MatchSession {
 
     public void stop() {
         phase = MatchPhase.ENDED;
+        // 中止/关服/正常结束都走这里：只清本局账本里的语音组，不碰别的插件。
+        clearTeamVoice();
         if (spectatorSession != null) {
             for (PlayerExt ext : players()) {
                 if (spectatorSession.isSpectating(ext.getUniqueId())) {
@@ -1561,6 +1618,8 @@ public final class MatchSession {
                 bukkitPlayer.teleport(spawn);
             }
         }
+        // 对局中人员变动：TDM/幽灵中途加入会在这里分到队伍，重算一次队伍语音。
+        syncTeamVoice();
         updateSidebar();
     }
 
@@ -1700,6 +1759,10 @@ public final class MatchSession {
                     }
                 });
             }
+        }
+        // 对局中人员变动：离开者有队伍才需要重算；纯观战者本来就不在队伍组里。
+        if (team != null) {
+            syncTeamVoice();
         }
         updateSidebar();
     }
