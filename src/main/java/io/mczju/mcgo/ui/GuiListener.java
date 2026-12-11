@@ -61,6 +61,16 @@ public final class GuiListener implements Listener {
      */
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
+        if (event.getInventory().getHolder() instanceof McGoMenuHolder holder
+                && holder.type() == McGoMenuHolder.Type.TEAM) {
+            TeamMenu.stopRefresh(event.getPlayer().getUniqueId());
+        }
+        // 房间设置关闭时落盘，避免重启后设置丢失（MGC 只在 saveGameRoom 时写 JSON）。
+        if (event.getInventory().getHolder() instanceof McGoMenuHolder settingsHolder
+                && settingsHolder.type() == McGoMenuHolder.Type.SETTINGS) {
+            com.github.mczjuops.mczjugamecore.MCZJUGameCore.getGameRoomManager()
+                    .saveGameRoom(io.mczju.mcgo.game.McGOGame.ID);
+        }
         if (!(event.getInventory().getHolder() instanceof McGoMenuHolder holder)
                 || (holder.type() != McGoMenuHolder.Type.LOADOUT
                 && holder.type() != McGoMenuHolder.Type.BUY)) {

@@ -156,8 +156,7 @@ public final class SupplyService {
         if (spawned > 0) {
             MatchSession session = sessionOf(room);
             if (session != null) {
-                Component notice = Component.text("补给已刷新：" + spawned + " 处，走过去即可拾取",
-                        NamedTextColor.AQUA);
+                Component notice = Component.text("补给已发放", NamedTextColor.AQUA);
                 for (var ext : session.players()) {
                     if (ext.player() != null && ext.player().isOnline()) {
                         ext.player().sendMessage(notice);

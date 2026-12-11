@@ -143,7 +143,8 @@ public final class McGOPlugin extends JavaPlugin {
             MCZJUGameCore.getGameManager().registerGame(McGOGame.class, McGORoom.class);
             MCZJUGameCore.getPlayerDataManager()
                     .registerPlayerData(McGOGame.ID, McGOPlayerData.class);
-            ensureDefaultRooms();
+            // 不再自动创建默认房间：房间是运维数据，只在 /mcgoop room create 时生成。
+            // （历史行为：重启后按 rooms.default-count 重建 mcgo-1..N，容易误删/覆盖现网房间）
         } catch (Throwable t) {
             getLogger().severe("注册到 MCZJUGameCore 失败，/mgc joinroom 不可用：" + t);
         }

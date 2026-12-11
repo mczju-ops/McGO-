@@ -940,6 +940,55 @@ public final class MatchSession {
         return promoted;
     }
 
+    /**
+     * 切换房间模式后的「软重置」：不等同于解散房间，只清掉上一模式留下的会话状态
+     * （侧边栏/Tab 缓存/队伍/统计），下次开局就是干净的新模式。
+     */
+    public void resetForModeChange() {
+        if (phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
+            return;
+        }
+        if (spectatorSession != null) {
+            for (PlayerExt ext : players()) {
+                if (spectatorSession.isSpectating(ext.getUniqueId())) {
+                    spectatorSession.release(ext);
+                }
+            }
+            spectatorSession = null;
+        }
+        for (PlayerExt ext : players()) {
+            Sidebar sidebar = sidebars.remove(ext.getUniqueId());
+            if (sidebar != null && ext.player().isOnline()) {
+                sidebar.detach(ext.player());
+            }
+            resetTab(ext.player());
+        }
+        sidebars.clear();
+        sidebarLines.clear();
+        sidebarModes.clear();
+        tabCache.clear();
+        if (tabTask != null) {
+            tabTask.cancel();
+            tabTask = null;
+        }
+        if (sidebarTask != null) {
+            sidebarTask.cancel();
+            sidebarTask = null;
+        }
+        resetTeams();
+        ready.clear();
+        dead.clear();
+        spectators.clear();
+        teamKills.clear();
+        kits.clear();
+        armorLevel.clear();
+        kills.clear();
+        deaths.clear();
+        money.clear();
+        points.clear();
+        syncModeFromRoom();
+    }
+
     private void syncModeFromRoom() {
         Mode current = Mode.fromRoomValue(room.mode);
         modeType = current;
@@ -1438,6 +1487,8 @@ public final class MatchSession {
     public void onJoin(PlayerExt player) {
         Player bukkitPlayer = player.player();
         left.remove(player.getUniqueId());
+        // 中途加入的玩家也要进结算名单，否则结算界面只显示开局的人。
+        matchRoster.put(player.getUniqueId(), player.getName());
         captureSnapshot(bukkitPlayer);
         if (owner == null) {
             owner = player.getUniqueId();

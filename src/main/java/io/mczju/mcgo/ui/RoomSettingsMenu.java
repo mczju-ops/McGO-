@@ -86,12 +86,8 @@ public final class RoomSettingsMenu {
                 "当前  " + (Boolean.TRUE.equals(room.autoBalance) ? "开" : "关"), "点击切换"));
         inventory.setItem(15, GuiItems.button(Material.MAP, "地图（只读）", NamedTextColor.YELLOW,
                 "当前  " + room.mapId, "地图与房间绑定，测试时再配置"));
-        inventory.setItem(16, GuiItems.button(Material.NAME_TAG, "模式白名单", NamedTextColor.WHITE,
-                "当前  " + whitelistText(room),
-                "可用  " + RoomModes.describe(room),
-                "自动 = 按已绑定点位推导；点击切换 自动 / 全部"));
         boolean friendlyFire = room.friendlyFire == null || room.friendlyFire;
-        inventory.setItem(17, GuiItems.button(Material.SHIELD,
+        inventory.setItem(16, GuiItems.button(Material.SHIELD,
                 "友伤（仅爆破）", friendlyFire ? NamedTextColor.WHITE : NamedTextColor.GRAY,
                 "当前  " + (friendlyFire ? "开" : "关"),
                 "关闭后同队之间不造成伤害（爆破 / 幽灵）",
@@ -100,7 +96,7 @@ public final class RoomSettingsMenu {
                 "仅房主可用", "结束当前对局，房间回到等待状态"));
 
         if (locked) {
-            for (int slot : new int[]{10, 11, 12, 13, 14, 16, 17}) {
+            for (int slot : new int[]{10, 11, 12, 13, 14, 16}) {
                 inventory.setItem(slot, GuiItems.button(Material.BARRIER, "对局进行中", NamedTextColor.RED,
                         "结束对局后才能修改"));
             }
@@ -160,6 +156,10 @@ public final class RoomSettingsMenu {
                     return;
                 }
                 room.mode = nextMode(room.mode, available);
+                // 模式一换就软重置会话（侧边栏/Tab/队伍缓存全部重建），避免下一局还带着旧模式的状态。
+                if (game.session() != null) {
+                    game.session().resetForModeChange();
+                }
             }
             case 11 -> room.winRounds = cycle(room.winRounds, 5, 9);
             case 12 -> room.roundSeconds = cycle(room.roundSeconds, 60, 300, 15);
@@ -170,17 +170,10 @@ public final class RoomSettingsMenu {
                 room.teamCap = cycle(cap, 1, max);
             }
             case 14 -> room.autoBalance = !Boolean.TRUE.equals(room.autoBalance);
-            case 17 -> {
+            case 16 -> {
                 room.friendlyFire = !(room.friendlyFire == null || room.friendlyFire);
                 if (game.session() != null) {
                     game.session().refreshFriendlyFire();
-                }
-            }
-            case 16 -> {
-                room.modeWhitelist = nextWhitelist(room.modeWhitelist);
-                // 白名单收紧后，当前模式可能不再可用，自动挪到第一个可用模式。
-                if (!RoomModes.allows(room, Mode.fromRoomValueOrDefault(room.mode, Mode.TDM))) {
-                    room.mode = RoomModes.available(room).get(0).name();
                 }
             }
             default -> {
@@ -198,25 +191,6 @@ public final class RoomSettingsMenu {
     }
 
     /** 自动（空）→ 全部（CSV）→ 自动。 */
-    private static String nextWhitelist(String current) {
-        if (current == null || current.isBlank()) {
-            StringBuilder builder = new StringBuilder();
-            for (Mode mode : Mode.values()) {
-                if (builder.length() > 0) {
-                    builder.append(',');
-                }
-                builder.append(mode.name());
-            }
-            return builder.toString();
-        }
-        return "";
-    }
-
-    private static String whitelistText(McGORoom room) {
-        return room.modeWhitelist == null || room.modeWhitelist.isBlank()
-                ? "自动（按绑定点位）" : "手动：" + room.modeWhitelist;
-    }
-
     private static long cycle(Long current, long min, long max) {
         long value = current == null ? min : current;
         return value >= max ? min : value + 1;

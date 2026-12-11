@@ -15,6 +15,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.scheduler.BukkitTask;
+import io.mczju.mcgo.McGOPlugin;
+import java.util.HashMap;
+import java.util.Map;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +46,41 @@ public final class TeamMenu {
             37, 38, 39, 40, 41, 42, 43
     };
 
+    private static final Map<UUID, BukkitTask> REFRESH = new HashMap<>();
+
     private TeamMenu() {
+    }
+
+    /** 队伍面板每 100t 自动重绘，别人换队不用退出重开。 */
+    private static void startRefresh(UUID uuid) {
+        if (REFRESH.containsKey(uuid)) {
+            return;
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        REFRESH.put(uuid, Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            Player current = Bukkit.getPlayer(uuid);
+            if (current == null || !current.isOnline()
+                    || !(current.getOpenInventory().getTopInventory().getHolder()
+                    instanceof McGoMenuHolder holder)
+                    || holder.type() != McGoMenuHolder.Type.TEAM) {
+                stopRefresh(uuid);
+                return;
+            }
+            McGOGame game = holder.game();
+            if (game != null && game.session() != null) {
+                open(current, game);
+            }
+        }, 100L, 100L));
+    }
+
+    public static void stopRefresh(UUID uuid) {
+        BukkitTask task = REFRESH.remove(uuid);
+        if (task != null) {
+            task.cancel();
+        }
     }
 
     public static void open(Player player, McGOGame game) {
@@ -109,6 +147,7 @@ public final class TeamMenu {
             fill(inventory, holder, session, all, FREE_SLOTS);
         }
         player.openInventory(inventory);
+        startRefresh(player.getUniqueId());
     }
 
     private static void fill(Inventory inventory, McGoMenuHolder holder, MatchSession session,
