@@ -224,7 +224,7 @@ public final class WeaponService implements Listener {
             items.applyScopeSpeed(stack, spec, false);
             player.getInventory().setItemInMainHand(stack);
             player.playSound(player.getLocation(), Sound.ITEM_SPYGLASS_STOP_USING, 0.7f, 1.0f);
-            if (event.getTicksHeldFor() < 6) {
+            if (event.getTicksHeldFor() < 2) {
                 return;
             }
             tryFire(player, stack, spec);
@@ -470,6 +470,11 @@ public final class WeaponService implements Listener {
         }
         items.setAmmo(stack, ammo - 1);
         items.updateLore(stack, spec, ammo - 1, scoped.contains(player.getUniqueId()));
+        // 半自动/栓动：必须写回主手，否则弹药只改在局部副本上，下一次开镜/读物品会看到「子弹又满了」。
+        // 自动武器例外：每发刷新物品会清掉客户端的 using 状态，射速会被锁到 ~4 发/秒。
+        if (!spec.isAuto()) {
+            player.getInventory().setItemInMainHand(stack);
+        }
         // 不要 setItemInMainHand：ItemStack 是背包镜像，原地改 meta 即可；
         // 每发刷新物品会清掉客户端的 using 状态，射速被锁到 ~4 发/秒（ACP 同样不刷新）。
         player.sendActionBar(message(ammo - 1 <= 2 ? "weapon.actionbar.ammo-low" : "weapon.actionbar.ammo",

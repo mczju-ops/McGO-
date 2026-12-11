@@ -27,13 +27,19 @@ import java.util.UUID;
  */
 public final class TeamMenu {
 
-    /** 6 行中避开 0/4/8 列后的可用格：每行 6 个，共 30 个。 */
-    private static final int[] HEAD_SLOTS = {
-            10, 11, 12, 14, 15, 16,
-            19, 20, 21, 23, 24, 25,
-            28, 29, 30, 32, 33, 34,
-            37, 38, 39, 41, 42, 43,
-            46, 47, 48, 50, 51, 52
+    /** 队伍模式的成员格：红队 cols1-3、蓝队 cols5-7、未分队 rows3-4 cols1-7。 */
+    private static final int[] RED_SLOTS = {10, 11, 12, 19, 20, 21};
+    private static final int[] BLUE_SLOTS = {14, 15, 16, 23, 24, 25};
+    private static final int[] NO_TEAM_SLOTS = {
+            28, 29, 30, 31, 32, 33, 34,
+            37, 38, 39, 40, 41, 42, 43
+    };
+    /** 无队伍模式（FFA 等）：rows1-2 cols1-7 + rows3-4 cols1-7，全部成员。 */
+    private static final int[] FREE_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34,
+            37, 38, 39, 40, 41, 42, 43
     };
 
     private TeamMenu() {
@@ -53,9 +59,10 @@ public final class TeamMenu {
             inventory.setItem(slot, GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE));
         }
 
-        // 第 0 行：唯一一组出口 + 操作按钮。
+        // 第 0 行：出口 + 操作按钮；1、7 列是「加入红/蓝」。
         inventory.setItem(0, GuiItems.button(Material.BARRIER, "离开房间", NamedTextColor.RED, "执行 /mgc leave"));
-        // 1、7 留空；换边与房间设置补到原准备/平衡的位置 2、4。
+        inventory.setItem(1, GuiItems.button(Material.RED_DYE, "加入红队", NamedTextColor.RED,
+                "点击加入红队（对局中锁定）"));
         inventory.setItem(2, GuiItems.button(Material.RED_DYE, "换边", NamedTextColor.WHITE, "红队 ↔ 蓝队"));
         inventory.setItem(3, GuiItems.button(Material.COMPASS, "随机分队", NamedTextColor.WHITE, "打乱当前队伍"));
         inventory.setItem(4, GuiItems.button(Material.COMPARATOR, "房间设置", NamedTextColor.WHITE, "模式/胜场/回合时间"));
@@ -67,6 +74,8 @@ public final class TeamMenu {
                 session.transferSelecting() ? "取消转让" : "转让房主",
                 session.transferSelecting() ? NamedTextColor.RED : NamedTextColor.WHITE,
                 session.transferSelecting() ? "点击再次取消" : "点击后选择玩家头像"));
+        inventory.setItem(7, GuiItems.button(Material.BLUE_DYE, "加入蓝队", NamedTextColor.BLUE,
+                "点击加入蓝队（对局中锁定）"));
         inventory.setItem(8, GuiItems.button(Material.ARROW, "返回", NamedTextColor.WHITE, "回到房间列表"));
 
         List<PlayerExt> red = new ArrayList<>();
@@ -86,20 +95,29 @@ public final class TeamMenu {
         red.sort(byName);
         blue.sort(byName);
         other.sort(byName);
-        List<PlayerExt> ordered = new ArrayList<>();
-        // 每队最多显示 10 人；未分队不占队伍席位。
-        ordered.addAll(red.subList(0, Math.min(10, red.size())));
-        ordered.addAll(blue.subList(0, Math.min(10, blue.size())));
-        // FFA/未分队玩家也显示，最多补满 20 个头像位。
-        ordered.addAll(other.subList(0, Math.min(20 - ordered.size(), other.size())));
 
-        for (int i = 0; i < ordered.size() && i < 20; i++) {
-            PlayerExt ext = ordered.get(i);
-            int slot = HEAD_SLOTS[i];
-            holder.roomSlots().put(slot, ext.getUniqueId().toString());
-            inventory.setItem(slot, head(session, ext));
+        boolean teamLayout = session.isDefuse() || session.isTdm();
+        if (teamLayout) {
+            fill(inventory, holder, session, red, RED_SLOTS);
+            fill(inventory, holder, session, blue, BLUE_SLOTS);
+            fill(inventory, holder, session, other, NO_TEAM_SLOTS);
+        } else {
+            List<PlayerExt> all = new ArrayList<>();
+            all.addAll(red);
+            all.addAll(blue);
+            all.addAll(other);
+            fill(inventory, holder, session, all, FREE_SLOTS);
         }
         player.openInventory(inventory);
+    }
+
+    private static void fill(Inventory inventory, McGoMenuHolder holder, MatchSession session,
+                             List<PlayerExt> players, int[] slots) {
+        for (int i = 0; i < players.size() && i < slots.length; i++) {
+            PlayerExt ext = players.get(i);
+            holder.roomSlots().put(slots[i], ext.getUniqueId().toString());
+            inventory.setItem(slots[i], head(session, ext));
+        }
     }
 
     private static ItemStack head(MatchSession session, PlayerExt ext) {
@@ -141,6 +159,14 @@ public final class TeamMenu {
             return;
         }
         switch (slot) {
+            case 1 -> {
+                session.joinTeam(player.getUniqueId(), TeamColor.RED);
+                open(player, game);
+            }
+            case 7 -> {
+                session.joinTeam(player.getUniqueId(), TeamColor.BLUE);
+                open(player, game);
+            }
             case 2 -> {
                 session.switchTeam(player.getUniqueId());
                 open(player, game);

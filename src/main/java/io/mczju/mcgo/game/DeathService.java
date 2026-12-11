@@ -3,6 +3,8 @@ package io.mczju.mcgo.game;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -92,6 +94,17 @@ public final class DeathService implements Listener {
             return;
         }
         MatchSession session = game.session();
+        // 爆破：本回合死亡后变旁观者（不再 TP 到等待区走来走去），下一回合准备再复活。
+        if (session.isDefuse() && session.isDead(player.getUniqueId())) {
+            Location spectator = session.spectatorPoint(player);
+            event.setRespawnLocation(spectator != null ? spectator : session.respawnLocation(player));
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && session.phase() != MatchPhase.ENDED) {
+                    player.setGameMode(GameMode.SPECTATOR);
+                }
+            });
+            return;
+        }
         event.setRespawnLocation(session.respawnLocation(player));
         if (!session.isDefuse()) {
             // 死斗/TDM 复活后恢复可被命中；爆破的 dead 要留到下一回合准备。

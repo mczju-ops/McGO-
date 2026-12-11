@@ -1442,6 +1442,11 @@ public final class MatchSession {
         updateSidebar();
     }
 
+    /** 旁观者锚点（死亡观战 / 中途加入共用）。 */
+    public Location spectatorPoint(Player player) {
+        return spectatorLocation(player);
+    }
+
     private Location spectatorLocation(Player player) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         if (plugin != null && plugin.roomBindings() != null) {
@@ -1577,6 +1582,33 @@ public final class MatchSession {
     // ------------------------------------------------------------------
     // 队伍/准备/房主
     // ------------------------------------------------------------------
+
+    /** 队伍面板的「加入红/蓝」：显式指定目标队伍（不像 switchTeam 那样翻转）。 */
+    public void joinTeam(UUID uuid, TeamColor team) {
+        if (isFfa() || team == null || phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP
+                || phase == MatchPhase.LIVE || phase == MatchPhase.ROUND_END
+                || phase == MatchPhase.ENDED) {
+            return;
+        }
+        TeamColor current = teams.get(uuid);
+        if (current == team) {
+            return;
+        }
+        if (teamCount(team) >= teamCap()) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                player.sendMessage(Component.text(team.displayName() + " 已满。", NamedTextColor.RED));
+            }
+            return;
+        }
+        teams.put(uuid, team);
+        Player player = Bukkit.getPlayer(uuid);
+        if (player != null) {
+            player.sendMessage(Component.text("已加入 " + team.displayName(), team.color()));
+            updateTab(new PlayerExt(player));
+        }
+        updateSidebar();
+    }
 
     public void switchTeam(UUID uuid) {
         // 02 §5.6：仅 WAITING/COUNTDOWN 可换队；对局中（含 PREP/ROUND_END）禁止。
@@ -1747,12 +1779,12 @@ public final class MatchSession {
             }
         } else {
             kills.merge(killer, 1, Integer::sum);
-            if (isDefuse()) {
-                TeamColor killerTeam = teams.get(killer);
-                int reward = killerTeam == null ? 1 : rewardRound(killerTeam);
+            TeamColor team = teams.get(killer);
+            if (isDefuse() && team != null && team != teams.get(victim)) {
+                // 爆破：友军击杀不给金币（同队误伤/挡枪不算收益）。
+                int reward = rewardRound(team);
                 addMoney(killer, EconomyRules.killReward(reward));
             }
-            TeamColor team = teams.get(killer);
             if (team != null) {
                 teamKills.merge(team, 1, Integer::sum);
             }
@@ -2391,6 +2423,19 @@ public final class MatchSession {
     }
 
     private void updateSidebar() {
+        try {
+            updateSidebarInternal();
+        } catch (Throwable error) {
+            // 侧边栏任务一旦抛异常就会被 Bukkit 取消，右侧栏从此永久消失。
+            // 这里兜住异常，保证 5t 后还能继续尝试更新。
+            McGOPlugin sidePlugin = McGOPlugin.getInstance();
+            if (sidePlugin != null) {
+                sidePlugin.getLogger().warning("侧边栏更新失败：" + error);
+            }
+        }
+    }
+
+    private void updateSidebarInternal() {
         if (sidebars.isEmpty()) {
             return;
         }

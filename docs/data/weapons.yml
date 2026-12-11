@@ -277,7 +277,7 @@ weapons:
     name: "Mace-1"
     description: "昂贵的消音突击步枪，轻便且精准"
     category: RIFLE
-    price: 3500
+    price: 4000
     damage: 13
     headshot: 2.0
     magazine: 30
@@ -336,7 +336,7 @@ weapons:
     name: "BridgeKeeper"
     description: "威力强大的精确射手步枪"
     category: SNIPER
-    price: 3900
+    price: 4500
     damage: 20
     headshot: 2.0
     magazine: 12
@@ -363,7 +363,7 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.5
     switch-ticks: 20      # 用户裁定：狙击 20t
-    fire-interval: 20
+    fire-interval: 2      # 2026-12-11 用户裁定：开镜后间隔改 2t
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
@@ -401,7 +401,7 @@ weapons:
     reload-mode: MAGAZINE
     move-speed: 0.5
     switch-ticks: 24      # 用户裁定：AW 24t
-    fire-interval: 20
+    fire-interval: 2      # 2026-12-11 用户裁定：开镜后间隔改 2t
     fire-mode: SEMI
     suppressed: false
     range-preset: FAR
@@ -414,7 +414,7 @@ weapons:
     description: "威力巨大的泵动式霰弹枪，装填比较麻烦"
     category: SHOTGUN
     price: 1200
-    damage: 20
+    damage: 28            # 2026-12-11 用户裁定：M1014 伤害 28
     headshot: 1.0
     magazine: 8
     reload: 8              # 逐发装填：按一次 F 花 8 tick 装 1 发
@@ -435,7 +435,7 @@ weapons:
     description: "使用弹匣的连发霰弹枪，破坏力惊人"
     category: SHOTGUN
     price: 1800
-    damage: 10
+    damage: 20            # 2026-12-11 用户裁定：Evoker 伤害 20
     headshot: 1.0
     magazine: 30
     reload: 20
