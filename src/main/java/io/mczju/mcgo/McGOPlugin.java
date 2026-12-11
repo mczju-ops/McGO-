@@ -133,6 +133,7 @@ public final class McGOPlugin extends JavaPlugin {
             this.ghostService = new io.mczju.mcgo.game.ghost.GhostService(this);
             getServer().getPluginManager().registerEvents(ghostService, this);
             getServer().getPluginManager().registerEvents(new ChatService(this), this);
+        getServer().getPluginManager().registerEvents(new io.mczju.mcgo.ui.GameIconListener(), this);
             getServer().getPluginManager().registerEvents(weaponService, this);
             getLogger().info("已加载 " + weaponCatalog.size() + " 把武器");
         } catch (Throwable t) {

@@ -37,7 +37,7 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
     public GameMeta getGameMeta() {
         return GameMeta.builder()
                 .displayName("<gold>McGO！！！！！</gold>")
-                .icon(Material.CROSSBOW)
+                .icon(Material.SPYGLASS)
                 .author("_YamatoMaya_")
                 .description(List.of("MC版CS", "来一把纯粹的瞄准"))
                 .build();
