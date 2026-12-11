@@ -52,7 +52,9 @@ public final class SupplyService {
         /** 只有生化的人类能捡（僵尸走过不触发）。 */
         HUMAN,
         /** 只有幽灵的防守方能捡。 */
-        DEFENDER
+        DEFENDER,
+        /** 只有进攻方能捡（爆破/幽灵掉落的炸弹补给）。 */
+        ATTACKER
     }
 
     /** 一个补给箱：两个展示实体 + 内容 + 过期 tick + 所在方块。 */
@@ -147,34 +149,9 @@ public final class SupplyService {
                 continue;
             }
             String label = labelOf(item);
-            // BlockDisplay 的锚点是方块**最小角**（0,0,0），不是中心：
-            // 实体放在点位坐标（方块中心）会偏半格，看起来像「一个角钉在中心」。
-            int[] corner = SupplyAnchor.cornerOf(point.getX(), point.getY(), point.getZ());
-            int bx = corner[0];
-            int by = corner[1];
-            int bz = corner[2];
-            Location blockCorner = new Location(world, bx, by, bz);
-            String tag = room + "|" + batch;
-            BlockDisplay display = world.spawn(blockCorner, BlockDisplay.class, entity -> {
-                entity.setBlock(crateBlock());
-                // 固定朝向：不跟着玩家转（Y/Z 都不转）。
-                entity.setBillboard(Display.Billboard.FIXED);
-                entity.setPersistent(false);
-                entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
-            });
-            Location textAnchor = new Location(world, bx + 0.5, by + SupplyAnchor.TEXT_HEIGHT, bz + 0.5);
-            TextDisplay text = world.spawn(textAnchor, TextDisplay.class, entity -> {
-                entity.text(Component.text(label, NamedTextColor.AQUA));
-                // 文字只绕 Y 轴面向玩家，不上下倾斜。
-                entity.setBillboard(Display.Billboard.VERTICAL);
-                entity.setPersistent(false);
-                entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
-            });
-            crates.add(new Crate(room, batch, display.getUniqueId(), text.getUniqueId(),
-                    item, label, expire, audience, bx, by, bz));
-            ledger.register(display.getUniqueId(), tag);
-            ledger.register(text.getUniqueId(), tag);
-            spawned++;
+            if (createCrate(room, batch, point, item, label, expire, audience, crates)) {
+                spawned++;
+            }
         }
         if (spawned > 0) {
             MatchSession session = sessionOf(room);
@@ -189,6 +166,60 @@ public final class SupplyService {
             }
         }
         return spawned;
+    }
+
+    /**
+     * 在指定位置直接生成一个补给箱（爆破/幽灵掉落的炸弹改走补给，能从箱子里捡回来）。
+     *
+     * @return 是否生成成功（区块未加载会失败，调用方需回退）
+     */
+    public boolean spawnAt(String room, Location point, ItemStack item, Audience audience) {
+        if (room == null || point == null || item == null || point.getWorld() == null) {
+            return false;
+        }
+        World world = point.getWorld();
+        if (!world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4)) {
+            return false;
+        }
+        List<Crate> crates = byRoom.computeIfAbsent(room, key -> new ArrayList<>());
+        return createCrate(room, nextBatch(room), point, item, labelOf(item),
+                Long.MAX_VALUE / 4, audience, crates);
+    }
+
+    private boolean createCrate(String room, int batch, Location point, ItemStack item, String label,
+                                long expire, Audience audience, List<Crate> crates) {
+        World world = point.getWorld();
+        if (world == null) {
+            return false;
+        }
+        // BlockDisplay 的锚点是方块**最小角**（0,0,0），不是中心：
+        // 实体放在点位坐标（方块中心）会偏半格，看起来像「一个角钉在中心」。
+        int[] corner = SupplyAnchor.cornerOf(point.getX(), point.getY(), point.getZ());
+        int bx = corner[0];
+        int by = corner[1];
+        int bz = corner[2];
+        Location blockCorner = new Location(world, bx, by, bz);
+        String tag = room + "|" + batch;
+        BlockDisplay display = world.spawn(blockCorner, BlockDisplay.class, entity -> {
+            entity.setBlock(crateBlock());
+            // 固定朝向：不跟着玩家转（Y/Z 都不转）。
+            entity.setBillboard(Display.Billboard.FIXED);
+            entity.setPersistent(false);
+            entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
+        });
+        Location textAnchor = new Location(world, bx + 0.5, by + SupplyAnchor.TEXT_HEIGHT, bz + 0.5);
+        TextDisplay text = world.spawn(textAnchor, TextDisplay.class, entity -> {
+            entity.text(Component.text(label, NamedTextColor.AQUA));
+            // 文字只绕 Y 轴面向玩家，不上下倾斜。
+            entity.setBillboard(Display.Billboard.VERTICAL);
+            entity.setPersistent(false);
+            entity.getPersistentDataContainer().set(supplyKey, PersistentDataType.STRING, tag);
+        });
+        crates.add(new Crate(room, batch, display.getUniqueId(), text.getUniqueId(),
+                item, label, expire, audience, bx, by, bz));
+        ledger.register(display.getUniqueId(), tag);
+        ledger.register(text.getUniqueId(), tag);
+        return true;
     }
 
     /** 删掉某房间的所有补给箱（回合结束 / 对局结束 / 中止）。 */
@@ -275,6 +306,7 @@ public final class SupplyService {
             case ANY -> true;
             case HUMAN -> session.isBio() && !session.isZombie(uuid) && !session.isBioEliminated(uuid);
             case DEFENDER -> session.isGhost() && !session.isAttacker(uuid);
+            case ATTACKER -> session.isDefuse() && session.isAttacker(uuid);
         };
     }
 
@@ -310,6 +342,9 @@ public final class SupplyService {
         if (items != null && items.isWeapon(item)) {
             // 生化/幽灵都是「换主武器」：直接替换 1 号槽，旧枪删除（不掉落）。
             player.getInventory().setItem(0, item);
+        } else if (plugin.bombService() != null && plugin.bombService().isBomb(item)) {
+            // 掉落的炸弹捡回来要回 5 号槽，才能继续下包。
+            player.getInventory().setItem(4, item);
         } else if (plugin.grenades() != null && plugin.grenades().type(item) != null) {
             // 手雷固定进 4 号槽（同种叠加）。
             player.getInventory().setItem(3, item);

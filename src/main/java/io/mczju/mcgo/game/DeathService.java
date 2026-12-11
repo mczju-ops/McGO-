@@ -39,6 +39,11 @@ public final class DeathService implements Listener {
         event.setDroppedExp(0);
         event.getDrops().clear();
 
+        // 生化里已经永久出局的僵尸再吃到伤害时，不要再播击杀、不要再走一遍出局流程。
+        if (session.isBio() && session.isBioEliminated(victim.getUniqueId())) {
+            return;
+        }
+
         session.markDead(victim.getUniqueId());
         UUID killer = plugin.weaponService() == null ? null : plugin.weaponService().lastDamager(victim);
         if (killer == null && victim.getKiller() != null) {

@@ -38,6 +38,10 @@ import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.NamespacedKey;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
@@ -70,6 +74,8 @@ public final class WeaponService implements Listener {
     private static final double PEACH_TRUE_DAMAGE = 20.0;
 
     private final Map<UUID, Integer> lastShotTick = new HashMap<>();
+    private final Map<UUID, Integer> fireSlowStamp = new HashMap<>();
+    private NamespacedKey fireSlowKey;
     private final Map<UUID, BukkitTask> reloadTasks = new HashMap<>();
     private final Set<UUID> scoped = new HashSet<>();
     /** 大厅靶场：允许无 MatchSession 时开火。 */
@@ -88,6 +94,7 @@ public final class WeaponService implements Listener {
         this.plugin = plugin;
         this.catalog = catalog;
         this.items = items;
+        this.fireSlowKey = new NamespacedKey(plugin, "fire_slow");
     }
 
     public ItemFactory items() {
@@ -469,6 +476,38 @@ public final class WeaponService implements Listener {
                 "ammo", String.valueOf(ammo - 1), "magazine", String.valueOf(spec.magazine())));
         shoot(player, spec);
         recoil(player, spec);
+        applyFireSlowdown(player, spec);
+    }
+
+    /** 开火减速：突击步枪/机枪/Him-416c 每发刷新一个短暂的移速 -30%（0.3s）。 */
+    private void applyFireSlowdown(Player player, WeaponSpec spec) {
+        if (!FireSlowdown.appliesTo(spec.category(), spec.id())) {
+            return;
+        }
+        var attribute = player.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (attribute == null) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        attribute.getModifiers().stream()
+                .filter(modifier -> modifier.getKey().equals(fireSlowKey))
+                .toList()
+                .forEach(attribute::removeModifier);
+        attribute.addModifier(new AttributeModifier(fireSlowKey, FireSlowdown.MULTIPLIER,
+                AttributeModifier.Operation.MULTIPLY_SCALAR_1, EquipmentSlotGroup.ANY));
+        int stamp = fireSlowStamp.merge(uuid, 1, Integer::sum);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline() || fireSlowStamp.getOrDefault(uuid, 0) != stamp) {
+                return;
+            }
+            var current = player.getAttribute(Attribute.MOVEMENT_SPEED);
+            if (current != null) {
+                current.getModifiers().stream()
+                        .filter(modifier -> modifier.getKey().equals(fireSlowKey))
+                        .toList()
+                        .forEach(current::removeModifier);
+            }
+        }, FireSlowdown.SLOW_TICKS);
     }
 
     private void reload(Player player, ItemStack stack, WeaponSpec spec) {

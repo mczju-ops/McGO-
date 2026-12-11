@@ -29,10 +29,20 @@ public final class GhostKit {
         player.setHealth(20.0);
     }
 
-    /** 防守方：默认枪 + 小刀（已由 prepareRespawn 发好），再补一个拆弹器和 3 秒拆弹权限。 */
+    /** 防守方：每回合重新发 Block-19 + 小刀（清掉上回合捡的补给枪），再补拆弹器与 3 秒拆弹权限。 */
     public static void applyDefender(McGOPlugin plugin, MatchSession session, Player player) {
         if (plugin == null || session == null) {
             return;
+        }
+        clearMatchItems(plugin, player);
+        if (plugin.weaponService() != null && plugin.weapons() != null) {
+            plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+        }
+        if (plugin.armorService() != null) {
+            var team = session.teamOf(player.getUniqueId());
+            if (team != null) {
+                plugin.armorService().apply(player, team);
+            }
         }
         if (plugin.bombService() != null) {
             player.getInventory().setItem(4, plugin.bombService().kitItem());

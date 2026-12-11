@@ -68,6 +68,23 @@ public final class CorpseService implements Listener {
                 && plugin.bombService().isBomb(player.getInventory().getItem(4));
         if (hasBomb) {
             player.getInventory().setItem(4, null);
+            // 炸弹不再塞进尸体（尸体捡不了）：改成脚下的补给箱，进攻方踩上去就能捡回来。
+            boolean dropped = plugin.supply() != null && plugin.bombService() != null
+                    && plugin.supply().spawnAt(session.room().getRoomName(), player.getLocation(),
+                    plugin.bombService().bombItem(),
+                    io.mczju.mcgo.game.supply.SupplyService.Audience.ATTACKER);
+            if (!dropped) {
+                // 兜底：区块没加载/服务不可用时，直接转交给最近的存活进攻方。
+                for (var ext : session.players()) {
+                    Player candidate = ext.player();
+                    if (candidate != null && !candidate.getUniqueId().equals(player.getUniqueId())
+                            && session.isAttacker(candidate.getUniqueId()) && !candidate.isDead()) {
+                        candidate.getInventory().setItem(4, plugin.bombService().bombItem());
+                        break;
+                    }
+                }
+            }
+            hasBomb = false;
         }
         spawn(player.getUniqueId(), player.getLocation().add(0, 1.2, 0), session,
                 copy(primary), copy(secondary), hasBomb);
@@ -93,18 +110,17 @@ public final class CorpseService implements Listener {
                 copy(player.getInventory().getItem(1)), false) != null;
     }
 
-    /** 携带者掉线时在其位置生成带包尸体；失败返回 false，由 BombService 回退转交。 */
+    /** 携带者掉线时在其位置生成「炸弹补给箱」；失败返回 false，由 BombService 回退转交。 */
     public boolean spawnBombCorpse(Player player, Location location, MatchSession session) {
         if (player == null || location == null || session == null || !session.isDefuse()) {
             return false;
         }
-        if (location.getWorld() == null) {
+        if (location.getWorld() == null || plugin.supply() == null || plugin.bombService() == null) {
             return false;
         }
-        ItemStack primary = player.getInventory().getItem(0);
-        ItemStack secondary = player.getInventory().getItem(1);
-        return spawn(player.getUniqueId(), location.clone().add(0, 1.2, 0), session,
-                copy(primary), copy(secondary), true) != null;
+        return plugin.supply().spawnAt(session.room().getRoomName(), location,
+                plugin.bombService().bombItem(),
+                io.mczju.mcgo.game.supply.SupplyService.Audience.ATTACKER);
     }
 
     private ArmorStand spawn(UUID owner, Location location, MatchSession session,

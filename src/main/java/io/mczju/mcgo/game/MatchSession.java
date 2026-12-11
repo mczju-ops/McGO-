@@ -97,6 +97,10 @@ public final class MatchSession {
     private int bioInitialHumans;
     /** 本回合是否已经发过暴走强化剂。 */
     private boolean bioBerserkGiven;
+    /** 本局开局的玩家名单（UUID → 名字）：出局/旁观后 MGC 的 getPlayers 可能少人，结算要用这份快照。 */
+    private final Map<UUID, String> matchRoster = new HashMap<>();
+    /** 侧边栏标题在创建时写死，记录它对应的模式，模式一变就重建。 */
+    private final Map<UUID, Mode> sidebarModes = new HashMap<>();
     /** 本回合已经进过地图的玩家（用于「剩 10 秒不要再传送一次」）。 */
     private final Set<UUID> bioEntered = new HashSet<>();
     private final Map<TeamColor, Integer> teamKills = new HashMap<>();
@@ -606,6 +610,10 @@ public final class MatchSession {
         // 房间模式可能在「上一局结束后、这一局开始前」被改过：session 的枚举要在这里重新同步，
         // 否则这一局还会按旧模式跑（用户 2026-12-11 实测到的遗留 bug）。
         syncModeFromRoom();
+        matchRoster.clear();
+        for (PlayerExt ext : players()) {
+            matchRoster.put(ext.getUniqueId(), ext.getName());
+        }
         ensureTabTask();
         if (isBio()) {
             startBio();
@@ -827,12 +835,6 @@ public final class MatchSession {
                     }
                 }, 2L);
             }
-            if (isGhost() && plugin.supply() != null) {
-                // 幽灵：每回合 PREP 刷 5 份，只有防守方能捡，整回合不消失。
-                plugin.supply().cleanup(room.getRoomName());
-                plugin.supply().spawnWave(room.getRoomName(), 5,
-                        io.mczju.mcgo.game.supply.SupplyService.Audience.DEFENDER, 0);
-            }
             updateSidebar();
         }, 1L);
 
@@ -919,6 +921,12 @@ public final class MatchSession {
         }
         if (isGhost()) {
             McGOPlugin ghostPlugin = McGOPlugin.getInstance();
+            if (ghostPlugin != null && ghostPlugin.supply() != null) {
+                // 幽灵首回合：玩家已被传送到出生点，区块已加载，这时刷补给才能成功。
+                ghostPlugin.supply().cleanup(room.getRoomName());
+                ghostPlugin.supply().spawnWave(room.getRoomName(), 5,
+                        io.mczju.mcgo.game.supply.SupplyService.Audience.DEFENDER, 0);
+            }
             if (ghostPlugin != null && ghostPlugin.ghost() != null) {
                 ghostPlugin.ghost().beginRound(this);
             }
@@ -1115,25 +1123,35 @@ public final class MatchSession {
     /** 幽灵对局结束的结算界面：按击杀排序，标注攻/守与胜负。 */
     private void openGhostResults(TeamColor winner) {
         List<io.mczju.mcgo.ui.GhostResultMenu.Row> rows = new ArrayList<>();
-        for (PlayerExt ext : players()) {
-            TeamColor team = teams.get(ext.getUniqueId());
+        for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+            UUID uuid = entry.getKey();
+            TeamColor team = teams.get(uuid);
             boolean attacker = team != null && team == attackTeam;
-            rows.add(new io.mczju.mcgo.ui.GhostResultMenu.Row(ext.getUniqueId(), ext.getName(),
-                    killsOf(ext.getUniqueId()), deathsOf(ext.getUniqueId()),
-                    attacker ? "进攻（幽灵）" : "防守", team == winner));
+            rows.add(new io.mczju.mcgo.ui.GhostResultMenu.Row(uuid, entry.getValue(),
+                    killsOf(uuid), deathsOf(uuid), attacker ? "进攻（幽灵）" : "防守", team == winner));
         }
         rows.sort(Comparator.comparingInt(io.mczju.mcgo.ui.GhostResultMenu.Row::kills).reversed()
                 .thenComparing(io.mczju.mcgo.ui.GhostResultMenu.Row::name));
         String subtitle = "红 " + redWins + " : " + blueWins + " 蓝";
-        for (PlayerExt ext : players()) {
-            Player player = ext.player();
-            if (player == null || !player.isOnline()) {
-                continue;
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null && player.isOnline() && player.isDead()) {
+                com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.forceRespawn(player, () -> {
+                });
             }
-            io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
-                    io.mczju.mcgo.ui.McGoMenuHolder.Type.GHOST_RESULT, game, room);
-            io.mczju.mcgo.ui.GhostResultMenu.open(player, holder, rows, subtitle);
         }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+                Player player = Bukkit.getPlayer(entry.getKey());
+                if (player == null || !player.isOnline()) {
+                    continue;
+                }
+                io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
+                        io.mczju.mcgo.ui.McGoMenuHolder.Type.GHOST_RESULT, game, room);
+                io.mczju.mcgo.ui.GhostResultMenu.open(player, holder, rows, subtitle);
+            }
+        }, 4L);
     }
 
     private void finishMatchStats(TeamColor winner) {
@@ -1695,10 +1713,18 @@ public final class MatchSession {
         String title = trRaw("match.sidebar.title", "mode", modeName());
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
-            if (!sidebars.containsKey(uuid)) {
+            Sidebar existing = sidebars.get(uuid);
+            // 房间模式可能在两局之间被改：侧边栏标题是创建时写死的，模式变了必须重建。
+            if (existing != null && sidebarModes.get(uuid) != modeType) {
+                existing.detach(player.player());
+                sidebars.remove(uuid);
+                existing = null;
+            }
+            if (existing == null) {
                 Sidebar created = new Sidebar("mcgo_" + uuid.toString().substring(0, 8), title);
                 created.attach(player.player());
                 sidebars.put(uuid, created);
+                sidebarModes.put(uuid, modeType);
             }
         }
         if (sidebarTask == null) {
@@ -2788,26 +2814,25 @@ public final class MatchSession {
             return;
         }
         if (permanent) {
+            if (bioEliminated.contains(uuid)) {
+                return;
+            }
             bioEliminated.add(uuid);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!victim.isOnline()) {
-                    return;
-                }
-                victim.spigot().respawn();
-                Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                    if (!victim.isOnline()) {
-                        return;
-                    }
-                    victim.setGameMode(GameMode.SPECTATOR);
-                    Location spectator = spectatorSpawn(victim);
-                    if (spectator != null) {
-                        victim.teleport(spectator);
-                    }
-                    victim.showTitle(Title.title(Component.text("你已出局", NamedTextColor.GRAY),
-                            Component.text("本回合观战", NamedTextColor.DARK_GRAY),
-                            Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ofMillis(300))));
-                }, 2L);
-            }, 1L);
+            // 用 MGC 的 PlayerModeSwitch 走「死亡屏 → 复活 → 旁观」，避免直接 respawn 把玩家踢出房间。
+            com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.forceRespawn(victim, () ->
+                    com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.toSpectator(victim, () -> {
+                        if (!victim.isOnline()) {
+                            return;
+                        }
+                        Location spectator = spectatorSpawn(victim);
+                        if (spectator != null) {
+                            victim.teleport(spectator);
+                        }
+                        victim.showTitle(Title.title(Component.text("你已出局", NamedTextColor.GRAY),
+                                Component.text("本回合观战", NamedTextColor.DARK_GRAY),
+                                Title.Times.times(Duration.ZERO, Duration.ofMillis(1200),
+                                        Duration.ofMillis(300))));
+                    }));
         } else {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!victim.isOnline()) {
@@ -2963,18 +2988,32 @@ public final class MatchSession {
         BioScore winner = scores.isEmpty() ? null : scores.get(0);
         String winnerName = winner == null ? "无人" : winner.name();
         int bestPoints = winner == null ? 0 : winner.points();
-        for (PlayerExt ext : players()) {
-            Player player = ext.player();
+        for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+            Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null || !player.isOnline()) {
                 continue;
             }
             player.showTitle(Title.title(Component.text("生化结束", NamedTextColor.GOLD),
                     Component.text(winnerName + " 获胜（" + bestPoints + " 分）", NamedTextColor.WHITE),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(3000), Duration.ofMillis(500))));
-            io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
-                    io.mczju.mcgo.ui.McGoMenuHolder.Type.BIO_RESULT, game, room);
-            io.mczju.mcgo.ui.BioResultMenu.open(player, holder, scores, bioTotalRounds());
-        }        McGOPlugin plugin = McGOPlugin.getInstance();
+            if (player.isDead()) {
+                com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.forceRespawn(player, () -> {
+                });
+            }
+        }
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        // 死亡屏里的玩家先复活，4 tick 后再开结算，否则最后阵亡的人看不到界面。
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+                Player player = Bukkit.getPlayer(entry.getKey());
+                if (player == null || !player.isOnline()) {
+                    continue;
+                }
+                io.mczju.mcgo.ui.McGoMenuHolder holder = new io.mczju.mcgo.ui.McGoMenuHolder(
+                        io.mczju.mcgo.ui.McGoMenuHolder.Type.BIO_RESULT, game, room);
+                io.mczju.mcgo.ui.BioResultMenu.open(player, holder, scores, bioTotalRounds());
+            }
+        }, 4L);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (plugin != null && plugin.isEnabled()) {
                 com.github.mczjuops.mczjugamecore.MCZJUGameCore.getGameManager().endGame(game);
@@ -2988,9 +3027,9 @@ public final class MatchSession {
 
     public List<BioScore> bioScores() {
         List<BioScore> list = new ArrayList<>();
-        for (PlayerExt ext : players()) {
-            UUID uuid = ext.getUniqueId();
-            list.add(new BioScore(uuid, ext.getName(), pointsOf(uuid), killsOf(uuid),
+        for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
+            UUID uuid = entry.getKey();
+            list.add(new BioScore(uuid, entry.getValue(), pointsOf(uuid), killsOf(uuid),
                     bioZombies.contains(uuid), bioEliminated.contains(uuid)));
         }
         list.sort(Comparator.comparingInt(BioScore::points).reversed()
