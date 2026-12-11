@@ -69,13 +69,9 @@ public final class DeathService implements Listener {
         }
 
         if (session.isDefuse()) {
-            // 爆破：先判全灭，再立刻回等待区复活（02 §5.6：死亡自动复活在等待区）。
+            // 爆破/幽灵：本回合死亡 → 判胜负 + 交给 SpectatorSession 观战，下一回合准备复活。
             session.onDefuseDeath(victim);
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (victim.isOnline() && session.phase() != MatchPhase.ENDED) {
-                    victim.spigot().respawn();
-                }
-            }, 1L);
+            session.spectate(victim);
             return;
         }
 
@@ -94,15 +90,12 @@ public final class DeathService implements Listener {
             return;
         }
         MatchSession session = game.session();
-        // 爆破：本回合死亡后变旁观者（不再 TP 到等待区走来走去），下一回合准备再复活。
-        if (session.isDefuse() && session.isDead(player.getUniqueId())) {
-            Location spectator = session.spectatorPoint(player);
-            event.setRespawnLocation(spectator != null ? spectator : session.respawnLocation(player));
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.isOnline() && session.phase() != MatchPhase.ENDED) {
-                    player.setGameMode(GameMode.SPECTATOR);
-                }
-            });
+        // 本回合已进入观战（SpectatorSession 触发的重生事件）：只修落点，不再按普通死亡处理。
+        if (session.isSpectating(player.getUniqueId())) {
+            Location anchor = session.spectatorPoint(player);
+            if (anchor != null) {
+                event.setRespawnLocation(anchor);
+            }
             return;
         }
         event.setRespawnLocation(session.respawnLocation(player));

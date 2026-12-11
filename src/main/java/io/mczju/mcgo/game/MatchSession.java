@@ -780,6 +780,7 @@ public final class MatchSession {
             restoreLockedTeams();
         }
         Set<UUID> promoted = promoteSpectators();
+        reviveSpectators();
         Set<UUID> diedThisRound = new HashSet<>(dead);
         diedThisRound.addAll(promoted);
         dead.clear();
@@ -1234,6 +1235,13 @@ public final class MatchSession {
 
     public void stop() {
         phase = MatchPhase.ENDED;
+        if (spectatorSession != null) {
+            for (PlayerExt ext : players()) {
+                if (spectatorSession.isSpectating(ext.getUniqueId())) {
+                    spectatorSession.release(ext);
+                }
+            }
+        }
         if (isFfa()) {
             for (PlayerExt player : players()) {
                 rewardFfaOnLeave(player.getUniqueId());
@@ -1596,6 +1604,40 @@ public final class MatchSession {
     /** 这一对玩家之间是否允许造成伤害（友伤关闭时同队互免）。 */
     public boolean damageAllowedBetween(UUID attacker, UUID victim) {
         return FriendlyFireRules.damageAllowed(friendlyFireEnabled(), sameTeam(attacker, victim));
+    }
+
+    /** 观战统一交给 MGC 的 SpectatorSession（死亡屏 → 旁观 → 下一回合复活）。 */
+    private com.github.mczjuops.mczjugamecore.game.kit.spectator.SpectatorSession spectatorSession;
+
+    private com.github.mczjuops.mczjugamecore.game.kit.spectator.SpectatorSession spectatorKit() {
+        if (spectatorSession == null) {
+            spectatorSession = new com.github.mczjuops.mczjugamecore.game.kit.spectator.SpectatorSession(game);
+        }
+        return spectatorSession;
+    }
+
+    /** 本回合死亡 / 永久出局：进入旁观（锚点可指定）。 */
+    public void spectate(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        spectatorKit().eliminate(new PlayerExt(player), spectatorLocation(player), "本回合观战");
+    }
+
+    public boolean isSpectating(UUID uuid) {
+        return spectatorSession != null && spectatorSession.isSpectating(uuid);
+    }
+
+    /** 下一回合开始：把所有观战者拉回游戏（MGC 负责模式/位置）。 */
+    public void reviveSpectators() {
+        if (spectatorSession == null) {
+            return;
+        }
+        for (PlayerExt ext : players()) {
+            if (spectatorSession.isSpectating(ext.getUniqueId())) {
+                spectatorSession.revive(ext);
+            }
+        }
     }
 
     /** 队伍面板的「加入红/蓝」：显式指定目标队伍（不像 switchTeam 那样翻转）。 */
@@ -2312,7 +2354,10 @@ public final class MatchSession {
         return "补给已全部刷新";
     }
 
-    /** 每 20t 刷一次 Tab：行内容变了才重发 playerListName，页眉页脚每轮都发（含倒计时信息）。 */
+    /**
+     * 每 20t 刷一次 Tab：名字交给 MGC 的 {@code TabManager}（setPrefix/setSuffix），
+     * 不再直接写 {@code playerListName}——那会和 TabManager 的托管名字互相覆盖。
+     */
     private void refreshTab() {
         if (phase == MatchPhase.ENDED) {
             return;
@@ -2325,49 +2370,54 @@ public final class MatchSession {
         Component header = tabHeader();
         Component footer = tabFooter(roster);
         String roomTag = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
+        var tab = MCZJUGameCore.getTabManager();
         for (PlayerExt ext : roster) {
             Player player = ext.player();
             if (player == null || !player.isOnline()) {
                 continue;
             }
             UUID uuid = ext.getUniqueId();
-            TeamColor team = teams.get(uuid);
             boolean dead = isDead(uuid);
             boolean spectator = isSpectator(uuid);
             boolean zombie = modeType == Mode.BIOCHEM && bioZombies.contains(uuid);
             int value = modeType == Mode.BIOCHEM ? pointsOf(uuid) : killsOf(uuid);
             int rank = ranks.getOrDefault(uuid, 0);
-            String signature = roomTag + '|' + team + '|' + dead + '|' + spectator + '|' + zombie
-                    + '|' + value + '|' + rank + '|' + ext.getName();
+            String signature = roomTag + '|' + teams.get(uuid) + '|' + dead + '|' + spectator
+                    + '|' + zombie + '|' + value + '|' + rank;
             if (!signature.equals(tabCache.get(uuid))) {
                 tabCache.put(uuid, signature);
-                player.playerListName(tabName(ext, team, dead, spectator, zombie, value, rank));
+                tab.setPrefix(game, ext, tabPrefix(roomTag, ext, dead, spectator, zombie));
+                tab.setSuffix(game, ext, tabSuffix(dead, value, rank));
             }
             player.sendPlayerListHeaderAndFooter(header, footer);
         }
     }
 
-    private Component tabName(PlayerExt ext, TeamColor team, boolean dead, boolean spectator,
-                              boolean zombie, int value, int rank) {
-        NamedTextColor color = dead || spectator
-                ? NamedTextColor.GRAY
-                : zombie ? NamedTextColor.GREEN
-                : team == null ? NamedTextColor.WHITE : team.color();
-        // 房间名写全名、金色；名字按半角宽度补齐，后面的分数/排名才能大致对齐。
-        String roomName = game.getGameRoom() == null ? "?" : game.getGameRoom().getRoomName();
-        Component prefix = Component.text("[" + roomName + "] ", NamedTextColor.GOLD)
-                .decoration(TextDecoration.STRIKETHROUGH, dead);
-        Component name = Component.text(TabColumns.padName(ext.getName(), 16), color)
-                .decoration(TextDecoration.STRIKETHROUGH, dead);
-        Component number = Component.text(TabColumns.number(value, TabColumns.SCORE_WIDTH),
-                        NamedTextColor.WHITE)
-                .decoration(TextDecoration.STRIKETHROUGH, dead);
-        Component line = prefix.append(name).append(number);
+    /** 前缀：[房间] + 阵营标签（红/蓝/人类/僵尸）。 */
+    private Component tabPrefix(String roomTag, PlayerExt ext, boolean dead, boolean spectator,
+                                boolean zombie) {
+        NamedTextColor tagColor = zombie ? NamedTextColor.GREEN
+                : modeType == Mode.BIOCHEM ? NamedTextColor.WHITE
+                : teams.get(ext.getUniqueId()) == null ? NamedTextColor.WHITE
+                : teams.get(ext.getUniqueId()).color();
+        String tag = zombie ? "[僵尸] "
+                : modeType == Mode.BIOCHEM ? "[人类] "
+                : modeType == Mode.FFA ? ""
+                : teams.get(ext.getUniqueId()) == null ? "[未分队] "
+                : teams.get(ext.getUniqueId()) == TeamColor.RED ? "[红] " : "[蓝] ";
+        return Component.text("[" + roomTag + "] ", NamedTextColor.GOLD)
+                .append(Component.text(tag, tagColor))
+                .decoration(TextDecoration.STRIKETHROUGH, dead || spectator);
+    }
+
+    /** 后缀：击杀/积分 + 生化排名。 */
+    private Component tabSuffix(boolean dead, int value, int rank) {
+        Component suffix = Component.text(TabColumns.number(value, TabColumns.SCORE_WIDTH),
+                NamedTextColor.WHITE);
         if (modeType == Mode.BIOCHEM && rank > 0) {
-            line = line.append(Component.text(TabColumns.rank(rank), NamedTextColor.GRAY)
-                    .decoration(TextDecoration.STRIKETHROUGH, dead));
+            suffix = suffix.append(Component.text(TabColumns.rank(rank), NamedTextColor.GRAY));
         }
-        return line;
+        return suffix.decoration(TextDecoration.STRIKETHROUGH, dead);
     }
 
     private Component tabHeader() {
@@ -2433,7 +2483,8 @@ public final class MatchSession {
         if (player == null || !player.isOnline()) {
             return;
         }
-        player.playerListName(Component.text(player.getName()));
+        // 名字归 MGC TabManager 管：清掉我们的装饰，由它恢复托管状态。
+        MCZJUGameCore.getTabManager().resetPlayer(game, new PlayerExt(player));
         player.sendPlayerListHeaderAndFooter(Component.empty(), Component.empty());
     }
 
@@ -2878,21 +2929,8 @@ public final class MatchSession {
                 return;
             }
             bioEliminated.add(uuid);
-            // 用 MGC 的 PlayerModeSwitch 走「死亡屏 → 复活 → 旁观」，避免直接 respawn 把玩家踢出房间。
-            com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.forceRespawn(victim, () ->
-                    com.github.mczjuops.mczjugamecore.utils.PlayerModeSwitch.toSpectator(victim, () -> {
-                        if (!victim.isOnline()) {
-                            return;
-                        }
-                        Location spectator = spectatorSpawn(victim);
-                        if (spectator != null) {
-                            victim.teleport(spectator);
-                        }
-                        victim.showTitle(Title.title(Component.text("你已出局", NamedTextColor.GRAY),
-                                Component.text("本回合观战", NamedTextColor.DARK_GRAY),
-                                Title.Times.times(Duration.ZERO, Duration.ofMillis(1200),
-                                        Duration.ofMillis(300))));
-                    }));
+            // 统一走 MGC SpectatorSession：死亡屏 → 旁观，下一回合 revive。
+            spectate(victim);
         } else {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!victim.isOnline()) {
@@ -3031,6 +3069,7 @@ public final class MatchSession {
         bioSecondsLeft = 30;
         bioBerserkGiven = false;
         bioEntered.clear();
+        reviveSpectators();
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt ext : players()) {
             if (ext.player().isOnline()) {
