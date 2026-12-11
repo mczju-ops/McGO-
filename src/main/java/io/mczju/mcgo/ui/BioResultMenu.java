@@ -34,9 +34,11 @@ public final class BioResultMenu {
         int slot = 9;
         for (int i = 0; i < scores.size() && slot <= 44; i++) {
             MatchSession.BioScore score = scores.get(i);
-            if (slot % 9 == 0 || slot % 9 == 8) {
+            while (slot <= 44 && (slot % 9 == 0 || slot % 9 == 8)) {
                 slot++;
-                continue;
+            }
+            if (slot > 44) {
+                break;
             }
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             if (head.getItemMeta() instanceof SkullMeta meta) {

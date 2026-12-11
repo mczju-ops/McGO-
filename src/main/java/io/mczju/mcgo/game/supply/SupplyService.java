@@ -424,7 +424,18 @@ public final class SupplyService {
 
     private MatchSession sessionOf(String room) {
         AbstractGame game = MCZJUGameCore.getGameManager().getGame(McGOGame.ID, room);
-        return game instanceof McGOGame mcgo ? mcgo.session() : null;
+        if (game instanceof McGOGame mcgo && mcgo.session() != null) {
+            return mcgo.session();
+        }
+        // 兜底：按在线玩家自己的 game 反查（避免房间/游戏实例不是同一个对象时所有箱子都捡不了）。
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            AbstractGame playerGame = new com.github.mczjuops.mczjugamecore.player.PlayerExt(player).getGame();
+            if (playerGame instanceof McGOGame mcgo && mcgo.getGameRoom() != null
+                    && room.equals(mcgo.getGameRoom().getRoomName()) && mcgo.session() != null) {
+                return mcgo.session();
+            }
+        }
+        return null;
     }
 
     private int nextBatch(String room) {

@@ -860,6 +860,10 @@ public final class WeaponService implements Listener {
                 || target.getGameMode() == GameMode.SPECTATOR) {
             return false;
         }
+        if (session.isBio()) {
+            // 生化：人类/僵尸不是队伍关系，队伍系统里的残留分组不应该拦住伤害。
+            return true;
+        }
         if (session.isDefuse()) {
             // 爆破/幽灵：队伍面板可以关友伤；关闭后同队互不伤害。
             return session.friendlyFireEnabled()
