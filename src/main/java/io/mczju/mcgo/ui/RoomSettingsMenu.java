@@ -170,7 +170,12 @@ public final class RoomSettingsMenu {
                 room.teamCap = cycle(cap, 1, max);
             }
             case 14 -> room.autoBalance = !Boolean.TRUE.equals(room.autoBalance);
-            case 17 -> room.friendlyFire = !(room.friendlyFire == null || room.friendlyFire);
+            case 17 -> {
+                room.friendlyFire = !(room.friendlyFire == null || room.friendlyFire);
+                if (game.session() != null) {
+                    game.session().refreshFriendlyFire();
+                }
+            }
             case 16 -> {
                 room.modeWhitelist = nextWhitelist(room.modeWhitelist);
                 // 白名单收紧后，当前模式可能不再可用，自动挪到第一个可用模式。

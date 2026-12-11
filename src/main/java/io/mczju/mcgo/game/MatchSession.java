@@ -62,7 +62,14 @@ public final class MatchSession {
 
     private final McGOGame game;
     private final McGORoom room;
-    private final Map<UUID, TeamColor> teams = new HashMap<>();
+    /** 队伍模型交给 MGC 的 TeamSession；这里只保留 GameTeam 与映射。 */
+    private final com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam redTeam =
+            new com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam("red", "红队",
+                    NamedTextColor.RED, org.bukkit.Material.RED_CONCRETE);
+    private final com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam blueTeam =
+            new com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam("blue", "蓝队",
+                    NamedTextColor.BLUE, org.bukkit.Material.BLUE_CONCRETE);
+    private com.github.mczjuops.mczjugamecore.game.kit.team.TeamSession teamSession;
     /** 爆破开局时锁定的队伍归属；半场只换攻防，绝不改这里。 */
     private final Map<UUID, TeamColor> lockedTeams = new HashMap<>();
     private final Set<UUID> ready = new HashSet<>();
@@ -203,7 +210,7 @@ public final class MatchSession {
 
     /** 本回合是否为进攻侧（只跟 attackTeam 有关，与红蓝队颜色解耦）。 */
     public boolean isAttacker(UUID uuid) {
-        TeamColor team = teams.get(uuid);
+        TeamColor team = teamOf(uuid);
         return team != null && team == attackTeam;
     }
 
@@ -364,8 +371,8 @@ public final class MatchSession {
         } else {
             Player killerPlayer = Bukkit.getPlayer(killer);
             String killerName = killerPlayer == null ? "玩家" : killerPlayer.getName();
-            TeamColor killerTeam = teams.get(killer);
-            TeamColor victimTeam = teams.get(victim);
+            TeamColor killerTeam = teamOf(killer);
+            TeamColor victimTeam = teamOf(victim);
             String weaponName = weapon == null || weapon.isBlank() ? trRaw("kill.unknown-weapon") : weapon;
             String icon = "小刀".equals(weaponName) ? trRaw("kill.knife-icon")
                     : (isExplosiveName(weaponName) ? trRaw("kill.explosive-icon") : "");
@@ -468,7 +475,7 @@ public final class MatchSession {
     }
 
     public void awardPlant(UUID uuid) {
-        TeamColor team = teams.get(uuid);
+        TeamColor team = teamOf(uuid);
         int reward = team == null ? 1 : rewardRound(team);
         addMoney(uuid, EconomyRules.plantReward(reward));
         McGOPlayerData data = dataOf(uuid);
@@ -479,7 +486,7 @@ public final class MatchSession {
     }
 
     public void awardDefuse(UUID uuid) {
-        TeamColor team = teams.get(uuid);
+        TeamColor team = teamOf(uuid);
         int reward = team == null ? 1 : rewardRound(team);
         addMoney(uuid, EconomyRules.defuseReward(reward));
         McGOPlayerData data = dataOf(uuid);
@@ -494,8 +501,8 @@ public final class MatchSession {
         if (!isDefuse() || amount <= 0 || from == null || to == null || from.equals(to)) {
             return false;
         }
-        TeamColor fromTeam = teams.get(from);
-        TeamColor toTeam = teams.get(to);
+        TeamColor fromTeam = teamOf(from);
+        TeamColor toTeam = teamOf(to);
         if (fromTeam == null || fromTeam != toTeam) {
             return false;
         }
@@ -522,7 +529,7 @@ public final class MatchSession {
 
     private void awardRoundEconomy(TeamColor winner) {
         for (PlayerExt player : players()) {
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teamOf(player.getUniqueId());
             if (team == null) {
                 continue;
             }
@@ -538,7 +545,7 @@ public final class MatchSession {
 
     private void resetHalfEconomy() {
         for (PlayerExt player : players()) {
-            if (teams.containsKey(player.getUniqueId())) {
+            if (hasTeam(player.getUniqueId())) {
                 money.put(player.getUniqueId(), EconomyRules.START_COINS);
             }
         }
@@ -566,7 +573,10 @@ public final class MatchSession {
     }
 
     public TeamColor teamOf(UUID uuid) {
-        return teams.get(uuid);
+        if (uuid == null) {
+            return null;
+        }
+        return fromGameTeam(teamSession().teamOf(uuid));
     }
 
     public boolean isReady(UUID uuid) {
@@ -578,13 +588,65 @@ public final class MatchSession {
     }
 
     public int teamCount(TeamColor team) {
-        int count = 0;
-        for (TeamColor value : teams.values()) {
-            if (value == team) {
-                count++;
-            }
+        return teamSession().membersOf(gameTeam(team)).size();
+    }
+
+    // ------------------------------------------------------------------
+    // MGC TeamSession 适配层
+    // ------------------------------------------------------------------
+
+    private com.github.mczjuops.mczjugamecore.game.kit.team.TeamSession teamSession() {
+        if (teamSession == null) {
+            var existing = com.github.mczjuops.mczjugamecore.game.kit.team.TeamSession.of(game);
+            teamSession = existing != null ? existing
+                    : new com.github.mczjuops.mczjugamecore.game.kit.team.TeamSession(game,
+                    java.util.List.of(redTeam, blueTeam));
+            // 前缀与友伤由我们自己控制：前缀走 TabManager，友伤由房间开关决定。
+            teamSession.tabPrefixes(false);
+            teamSession.friendlyFire(friendlyFireEnabled());
         }
-        return count;
+        return teamSession;
+    }
+
+    private com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam gameTeam(TeamColor team) {
+        return team == TeamColor.RED ? redTeam : blueTeam;
+    }
+
+    private TeamColor fromGameTeam(com.github.mczjuops.mczjugamecore.game.kit.team.GameTeam team) {
+        if (team == null) {
+            return null;
+        }
+        return "red".equalsIgnoreCase(team.id()) ? TeamColor.RED : TeamColor.BLUE;
+    }
+
+    private boolean hasTeam(UUID uuid) {
+        return teamSession().hasTeam(uuid);
+    }
+
+    private void assignTeam(UUID uuid, TeamColor team) {
+        if (uuid == null || team == null) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(uuid);
+        if (player == null) {
+            return;
+        }
+        teamSession().assign(new PlayerExt(player), gameTeam(team));
+    }
+
+    private void unassignTeam(UUID uuid) {
+        Player player = uuid == null ? null : Bukkit.getPlayer(uuid);
+        if (player != null) {
+            teamSession().unassign(new PlayerExt(player));
+        }
+    }
+
+    /** 清空队伍账本（开局重新分组时用）；下次访问会重建 TeamSession。 */
+    private void resetTeams() {
+        if (teamSession != null) {
+            teamSession.reset();
+            teamSession = null;
+        }
     }
 
     public List<PlayerExt> players() {
@@ -610,6 +672,7 @@ public final class MatchSession {
         // 房间模式可能在「上一局结束后、这一局开始前」被改过：session 的枚举要在这里重新同步，
         // 否则这一局还会按旧模式跑（用户 2026-12-11 实测到的遗留 bug）。
         syncModeFromRoom();
+        refreshFriendlyFire();
         matchRoster.clear();
         for (PlayerExt ext : players()) {
             matchRoster.put(ext.getUniqueId(), ext.getName());
@@ -743,7 +806,7 @@ public final class MatchSession {
         // 开局锁定队伍归属：半场只翻 attackTeam，绝不动这个快照。
         lockedTeams.clear();
         for (PlayerExt player : players()) {
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teamOf(player.getUniqueId());
             if (team != null) {
                 lockedTeams.put(player.getUniqueId(), team);
             }
@@ -901,7 +964,7 @@ public final class MatchSession {
         McGOPlugin currentPlugin = McGOPlugin.getInstance();
         if (currentPlugin != null && currentPlugin.roomBindings() != null) {
             for (PlayerExt player : players()) {
-                TeamColor team = teams.get(player.getUniqueId());
+                TeamColor team = teamOf(player.getUniqueId());
                 if (team == null) {
                     continue;
                 }
@@ -982,7 +1045,7 @@ public final class MatchSession {
                     || player.player().isDead()) {
                 continue;
             }
-            TeamColor team = teams.get(uuid);
+            TeamColor team = teamOf(uuid);
             if (team == attackTeam) {
                 attackersAlive++;
             } else if (team == attackTeam.opposite()) {
@@ -1090,7 +1153,7 @@ public final class MatchSession {
         for (PlayerExt player : players()) {
             TeamColor locked = lockedTeams.get(player.getUniqueId());
             if (locked != null) {
-                teams.put(player.getUniqueId(), locked);
+                assignTeam(player.getUniqueId(), locked);
                 updateTab(player);
             }
         }
@@ -1126,7 +1189,7 @@ public final class MatchSession {
         List<io.mczju.mcgo.ui.GhostResultMenu.Row> rows = new ArrayList<>();
         for (Map.Entry<UUID, String> entry : matchRoster.entrySet()) {
             UUID uuid = entry.getKey();
-            TeamColor team = teams.get(uuid);
+            TeamColor team = teamOf(uuid);
             boolean attacker = team != null && team == attackTeam;
             rows.add(new io.mczju.mcgo.ui.GhostResultMenu.Row(uuid, entry.getValue(),
                     killsOf(uuid), deathsOf(uuid), attacker ? "进攻（幽灵）" : "防守", team == winner));
@@ -1158,7 +1221,7 @@ public final class MatchSession {
     private void finishMatchStats(TeamColor winner) {
         McGOPlugin plugin = McGOPlugin.getInstance();
         for (PlayerExt player : players()) {
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teamOf(player.getUniqueId());
             if (team == null) {
                 continue;
             }
@@ -1485,9 +1548,9 @@ public final class MatchSession {
         List<PlayerExt> remaining = players().stream()
                 .filter(p -> !p.getUniqueId().equals(uuid))
                 .toList();
-        boolean onRoster = teams.containsKey(uuid) || dead.contains(uuid)
+        boolean onRoster = hasTeam(uuid) || dead.contains(uuid)
                 || spectators.contains(uuid) || kills.containsKey(uuid) || money.containsKey(uuid);
-        TeamColor team = teams.get(uuid);
+        TeamColor team = teamOf(uuid);
         boolean live = phase == MatchPhase.LIVE;
         // FFA 的房间生命周期由 McgoQuitStrategy 依据 MGC 玩家表决定；这里不要提前 abort。
         if (!isFfa() && remaining.isEmpty()
@@ -1510,7 +1573,10 @@ public final class MatchSession {
             return;
         }
 
-        teams.remove(uuid);
+        if (teamSession != null) {
+            teamSession.onPlayerQuit(player);
+        }
+        unassignTeam(uuid);
         lockedTeams.remove(uuid);
         ready.remove(uuid);
         dead.remove(uuid);
@@ -1566,7 +1632,7 @@ public final class MatchSession {
         if (decision == QuitRules.Decision.REMOVE && isDefuse() && live && team != null) {
             int leftOnTeam = 0;
             for (PlayerExt other : remaining) {
-                if (teams.get(other.getUniqueId()) == team) {
+                if (teamOf(other.getUniqueId()) == team) {
                     leftOnTeam++;
                 }
             }
@@ -1591,14 +1657,21 @@ public final class MatchSession {
     // 队伍/准备/房主
     // ------------------------------------------------------------------
 
+    /** 友伤开关变更后同步到 MGC TeamSession（TeamGuardListener 会据此拦截同队伤害）。 */
+    public void refreshFriendlyFire() {
+        if (teamSession != null) {
+            teamSession.friendlyFire(friendlyFireEnabled());
+        }
+    }
+
     /** 友伤开关（房间设置，默认开）；只对爆破/幽灵有意义。 */
     public boolean friendlyFireEnabled() {
         return room.friendlyFire == null || room.friendlyFire;
     }
 
     public boolean sameTeam(UUID a, UUID b) {
-        TeamColor team = teams.get(a);
-        return team != null && team == teams.get(b);
+        TeamColor team = teamOf(a);
+        return team != null && team == teamOf(b);
     }
 
     /** 这一对玩家之间是否允许造成伤害（友伤关闭时同队互免）。 */
@@ -1647,7 +1720,7 @@ public final class MatchSession {
                 || phase == MatchPhase.ENDED) {
             return;
         }
-        TeamColor current = teams.get(uuid);
+        TeamColor current = teamOf(uuid);
         if (current == team) {
             return;
         }
@@ -1658,7 +1731,7 @@ public final class MatchSession {
             }
             return;
         }
-        teams.put(uuid, team);
+        assignTeam(uuid, team);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) {
             player.sendMessage(Component.text("已加入 " + team.displayName(), team.color()));
@@ -1677,12 +1750,12 @@ public final class MatchSession {
         if (phase == MatchPhase.COUNTDOWN && countdownSeconds <= 3) {
             return; // 03 §6.1：倒计时最后 3s 锁定
         }
-        TeamColor current = teams.get(uuid);
+        TeamColor current = teamOf(uuid);
         TeamColor next = current == null ? TeamColor.RED : current.opposite();
         if (teamCount(next) >= teamCap()) {
             return;
         }
-        teams.put(uuid, next);
+        assignTeam(uuid, next);
         Player player = Bukkit.getPlayer(uuid);
         if (player != null) {
             updateTab(new PlayerExt(player));
@@ -1701,17 +1774,17 @@ public final class MatchSession {
     }
 
     public void assignTeam(UUID uuid) {
-        if (isFfa() || teams.containsKey(uuid)) {
+        if (isFfa() || hasTeam(uuid)) {
             return;
         }
         if (teamCount(TeamColor.RED) <= teamCount(TeamColor.BLUE)) {
-            teams.put(uuid, TeamColor.RED);
+            assignTeam(uuid, TeamColor.RED);
         } else {
-            teams.put(uuid, TeamColor.BLUE);
+            assignTeam(uuid, TeamColor.BLUE);
         }
         if (isDefuse() && phase != MatchPhase.WAITING && phase != MatchPhase.ENDED) {
             // 中途加入/观战转正的玩家也要锁队，半场不能把他换边。
-            lockedTeams.putIfAbsent(uuid, teams.get(uuid));
+            lockedTeams.putIfAbsent(uuid, teamOf(uuid));
         }
         nameTagsDirty = true;
     }
@@ -1729,12 +1802,12 @@ public final class MatchSession {
         if (isFfa() || phase != MatchPhase.WAITING) {
             return;
         }
-        teams.clear();
+        resetTeams();
         List<PlayerExt> list = players();
         list.sort(Comparator.comparing(PlayerExt::getName));
         java.util.Collections.shuffle(list, random);
         for (int i = 0; i < list.size(); i++) {
-            teams.put(list.get(i).getUniqueId(), i % 2 == 0 ? TeamColor.RED : TeamColor.BLUE);
+            assignTeam(list.get(i).getUniqueId(), i % 2 == 0 ? TeamColor.RED : TeamColor.BLUE);
         }
         nameTagsDirty = true;
         updateSidebar();
@@ -1751,7 +1824,7 @@ public final class MatchSession {
             if (moved == null) {
                 break;
             }
-            teams.put(moved, TeamColor.BLUE);
+            assignTeam(moved, TeamColor.BLUE);
             red--;
             blue++;
         }
@@ -1760,7 +1833,7 @@ public final class MatchSession {
             if (moved == null) {
                 break;
             }
-            teams.put(moved, TeamColor.RED);
+            assignTeam(moved, TeamColor.RED);
             blue--;
             red++;
         }
@@ -1769,10 +1842,8 @@ public final class MatchSession {
     }
 
     private UUID firstPlayerOf(TeamColor team) {
-        for (Map.Entry<UUID, TeamColor> entry : teams.entrySet()) {
-            if (entry.getValue() == team) {
-                return entry.getKey();
-            }
+        for (UUID uuid : teamSession().membersOf(gameTeam(team))) {
+            return uuid;
         }
         return null;
     }
@@ -1836,8 +1907,8 @@ public final class MatchSession {
             }
         } else {
             kills.merge(killer, 1, Integer::sum);
-            TeamColor team = teams.get(killer);
-            if (isDefuse() && team != null && team != teams.get(victim)) {
+            TeamColor team = teamOf(killer);
+            if (isDefuse() && team != null && team != teamOf(victim)) {
                 // 爆破：友军击杀不给金币（同队误伤/挡枪不算收益）。
                 int reward = rewardRound(team);
                 addMoney(killer, EconomyRules.killReward(reward));
@@ -1937,7 +2008,7 @@ public final class MatchSession {
             var binding = plugin.roomBindings().get(room.getRoomName());
             if (binding != null) {
                 if (isDefuse()) {
-                    TeamColor team = teams.get(player.getUniqueId());
+                    TeamColor team = teamOf(player.getUniqueId());
                     if (team != null) {
                         Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(),
                                 team == TeamColor.RED ? "red" : "blue", random);
@@ -1951,7 +2022,7 @@ public final class MatchSession {
                         return spawn;
                     }
                 } else {
-                    TeamColor team = teams.get(player.getUniqueId());
+                    TeamColor team = teamOf(player.getUniqueId());
                     if (team != null) {
                         Location spawn = plugin.roomBindings().randomSpawn(room.getRoomName(),
                                 team == TeamColor.RED ? "red" : "blue", random);
@@ -2027,7 +2098,7 @@ public final class MatchSession {
         }
         GameMenu.give(player);
         if (isDefuse() && plugin != null && plugin.armorService() != null) {
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teamOf(player.getUniqueId());
             if (team != null) {
                 plugin.armorService().apply(player, team);
             }
@@ -2191,7 +2262,7 @@ public final class MatchSession {
             plugin.weaponService().items().fillEmptySlots(player);
         }
         if (isDefuse() && plugin != null && plugin.armorService() != null) {
-            TeamColor team = teams.get(player.getUniqueId());
+            TeamColor team = teamOf(player.getUniqueId());
             if (team != null) {
                 plugin.armorService().apply(player, team);
             }
@@ -2382,7 +2453,7 @@ public final class MatchSession {
             boolean zombie = modeType == Mode.BIOCHEM && bioZombies.contains(uuid);
             int value = modeType == Mode.BIOCHEM ? pointsOf(uuid) : killsOf(uuid);
             int rank = ranks.getOrDefault(uuid, 0);
-            String signature = roomTag + '|' + teams.get(uuid) + '|' + dead + '|' + spectator
+            String signature = roomTag + '|' + teamOf(uuid) + '|' + dead + '|' + spectator
                     + '|' + zombie + '|' + value + '|' + rank;
             if (!signature.equals(tabCache.get(uuid))) {
                 tabCache.put(uuid, signature);
@@ -2398,13 +2469,13 @@ public final class MatchSession {
                                 boolean zombie) {
         NamedTextColor tagColor = zombie ? NamedTextColor.GREEN
                 : modeType == Mode.BIOCHEM ? NamedTextColor.WHITE
-                : teams.get(ext.getUniqueId()) == null ? NamedTextColor.WHITE
-                : teams.get(ext.getUniqueId()).color();
+                : teamOf(ext.getUniqueId()) == null ? NamedTextColor.WHITE
+                : teamOf(ext.getUniqueId()).color();
         String tag = zombie ? "[僵尸] "
                 : modeType == Mode.BIOCHEM ? "[人类] "
                 : modeType == Mode.FFA ? ""
-                : teams.get(ext.getUniqueId()) == null ? "[未分队] "
-                : teams.get(ext.getUniqueId()) == TeamColor.RED ? "[红] " : "[蓝] ";
+                : teamOf(ext.getUniqueId()) == null ? "[未分队] "
+                : teamOf(ext.getUniqueId()) == TeamColor.RED ? "[红] " : "[蓝] ";
         return Component.text("[" + roomTag + "] ", NamedTextColor.GOLD)
                 .append(Component.text(tag, tagColor))
                 .decoration(TextDecoration.STRIKETHROUGH, dead || spectator);
@@ -2624,7 +2695,7 @@ public final class MatchSession {
                     "wins", String.valueOf(winRounds()),
                     "round", String.valueOf(roundNumber)));
             lines.add(Sidebar.divider());
-            TeamColor mine = teams.get(uuid);
+            TeamColor mine = teamOf(uuid);
             boolean watching = spectators.contains(uuid);
             String team = watching ? trRaw("match.sidebar.roles.spectator")
                     : mine == null ? trRaw("match.sidebar.roles.unassigned")
@@ -2701,7 +2772,7 @@ public final class MatchSession {
         int count = 0;
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
-            if (teams.containsKey(uuid) && !dead.contains(uuid) && !awaitingLoadout.contains(uuid)) {
+            if (hasTeam(uuid) && !dead.contains(uuid) && !awaitingLoadout.contains(uuid)) {
                 count++;
             }
         }
@@ -2712,7 +2783,7 @@ public final class MatchSession {
         int count = 0;
         for (PlayerExt player : players()) {
             UUID uuid = player.getUniqueId();
-            if (teams.get(uuid) == team && !dead.contains(uuid)
+            if (teamOf(uuid) == team && !dead.contains(uuid)
                     && !awaitingLoadout.contains(uuid) && !player.player().isDead()) {
                 count++;
             }
@@ -2723,7 +2794,7 @@ public final class MatchSession {
     private int rosterCount() {
         int count = 0;
         for (PlayerExt player : players()) {
-            if (teams.containsKey(player.getUniqueId())) {
+            if (hasTeam(player.getUniqueId())) {
                 count++;
             }
         }
