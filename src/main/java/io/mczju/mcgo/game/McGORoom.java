@@ -38,6 +38,9 @@ public final class McGORoom extends JsonGameRoom {
     /** 新玩家是否自动补人少队（不要求平衡才能开始）。 */
     public Boolean autoBalance = true;
 
+    /** 友伤开关：仅爆破/幽灵生效；false = 同队互不造成伤害（默认开）。 */
+    public Boolean friendlyFire = true;
+
     /** 等待区出生点。 */
     public Location waitLocation;
 

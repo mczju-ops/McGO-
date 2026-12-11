@@ -254,7 +254,8 @@ public final class GrenadeService implements Listener {
             if (!state.session.isCombatReady(victim.getUniqueId())
                     || state.session.isSpawnProtected(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                    || victim.getWorld() != origin.getWorld()) {
+                    || victim.getWorld() != origin.getWorld()
+                    || !state.session.damageAllowedBetween(state.owner, victim.getUniqueId())) {
                 continue;
             }
             // 只伤僵尸：人类 0 伤害（甚至不吃击退）。
@@ -289,7 +290,8 @@ public final class GrenadeService implements Listener {
             if (!state.session.isCombatReady(victim.getUniqueId())
                     || state.session.isSpawnProtected(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                    || victim.getWorld() != origin.getWorld()) {
+                    || victim.getWorld() != origin.getWorld()
+                    || !state.session.damageAllowedBetween(state.owner, victim.getUniqueId())) {
                 continue;
             }
             double distance = victim.getLocation().distance(origin);
@@ -319,7 +321,8 @@ public final class GrenadeService implements Listener {
         for (Player victim : sessionPlayers(state.session)) {
             if (!state.session.isCombatReady(victim.getUniqueId())
                     || victim.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                    || victim.getWorld() != origin.getWorld()) {
+                    || victim.getWorld() != origin.getWorld()
+                    || !state.session.damageAllowedBetween(state.owner, victim.getUniqueId())) {
                 continue;
             }
             double distance = victim.getLocation().distance(origin);

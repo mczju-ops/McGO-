@@ -90,11 +90,17 @@ public final class RoomSettingsMenu {
                 "当前  " + whitelistText(room),
                 "可用  " + RoomModes.describe(room),
                 "自动 = 按已绑定点位推导；点击切换 自动 / 全部"));
+        boolean friendlyFire = room.friendlyFire == null || room.friendlyFire;
+        inventory.setItem(17, GuiItems.button(Material.SHIELD,
+                "友伤（仅爆破）", friendlyFire ? NamedTextColor.WHITE : NamedTextColor.GRAY,
+                "当前  " + (friendlyFire ? "开" : "关"),
+                "关闭后同队之间不造成伤害（爆破 / 幽灵）",
+                "点击切换"));
         inventory.setItem(22, GuiItems.button(Material.BARRIER, "结束游戏", NamedTextColor.RED,
                 "仅房主可用", "结束当前对局，房间回到等待状态"));
 
         if (locked) {
-            for (int slot : new int[]{10, 11, 12, 13, 14, 16}) {
+            for (int slot : new int[]{10, 11, 12, 13, 14, 16, 17}) {
                 inventory.setItem(slot, GuiItems.button(Material.BARRIER, "对局进行中", NamedTextColor.RED,
                         "结束对局后才能修改"));
             }
@@ -164,6 +170,7 @@ public final class RoomSettingsMenu {
                 room.teamCap = cycle(cap, 1, max);
             }
             case 14 -> room.autoBalance = !Boolean.TRUE.equals(room.autoBalance);
+            case 17 -> room.friendlyFire = !(room.friendlyFire == null || room.friendlyFire);
             case 16 -> {
                 room.modeWhitelist = nextWhitelist(room.modeWhitelist);
                 // 白名单收紧后，当前模式可能不再可用，自动挪到第一个可用模式。

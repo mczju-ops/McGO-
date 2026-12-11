@@ -1583,6 +1583,21 @@ public final class MatchSession {
     // 队伍/准备/房主
     // ------------------------------------------------------------------
 
+    /** 友伤开关（房间设置，默认开）；只对爆破/幽灵有意义。 */
+    public boolean friendlyFireEnabled() {
+        return room.friendlyFire == null || room.friendlyFire;
+    }
+
+    public boolean sameTeam(UUID a, UUID b) {
+        TeamColor team = teams.get(a);
+        return team != null && team == teams.get(b);
+    }
+
+    /** 这一对玩家之间是否允许造成伤害（友伤关闭时同队互免）。 */
+    public boolean damageAllowedBetween(UUID attacker, UUID victim) {
+        return FriendlyFireRules.damageAllowed(friendlyFireEnabled(), sameTeam(attacker, victim));
+    }
+
     /** 队伍面板的「加入红/蓝」：显式指定目标队伍（不像 switchTeam 那样翻转）。 */
     public void joinTeam(UUID uuid, TeamColor team) {
         if (isFfa() || team == null || phase == MatchPhase.PREP || phase == MatchPhase.OVERTIME_PREP

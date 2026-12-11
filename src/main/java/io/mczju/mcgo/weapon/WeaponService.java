@@ -861,7 +861,9 @@ public final class WeaponService implements Listener {
             return false;
         }
         if (session.isDefuse()) {
-            return true;
+            // 爆破/幽灵：队伍面板可以关友伤；关闭后同队互不伤害。
+            return session.friendlyFireEnabled()
+                    || !session.sameTeam(attacker.getUniqueId(), target.getUniqueId());
         }
         TeamColor a = session.teamOf(attacker.getUniqueId());
         TeamColor b = session.teamOf(target.getUniqueId());
