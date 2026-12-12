@@ -2553,7 +2553,7 @@ public final class MatchSession {
             Map<UUID, Integer> ranks = this.modeType == Mode.BIOCHEM ? this.bioRanks(roster) : Map.of();
             Component header = this.tabHeader();
             Component footer = this.tabFooter(roster);
-            String roomTag = this.game.getGameRoom() == null ? "?" : this.game.getGameRoom().getRoomName();
+            String roomTag = this.roomDisplayName();
             TabManager tab = MCZJUGameCore.getTabManager();
 
             for(PlayerExt ext : roster) {
@@ -2595,8 +2595,16 @@ public final class MatchSession {
       return suffix.decoration(TextDecoration.STRIKETHROUGH, dead);
    }
 
-   private Component tabHeader() {
+   /** Tab 页眉/房间前缀使用 /mcgo 的显示别名；内部房间名不变。 */
+   private String roomDisplayName() {
       String room = this.game.getGameRoom() == null ? "?" : this.game.getGameRoom().getRoomName();
+      McGOPlugin plugin = McGOPlugin.getInstance();
+      return plugin != null && plugin.roomBindings() != null
+              ? plugin.roomBindings().displayName(room) : room;
+   }
+
+   private Component tabHeader() {
+      String room = this.roomDisplayName();
       String var10000;
       switch (this.modeType) {
          case FFA:
