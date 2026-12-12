@@ -31,6 +31,22 @@ public final class LeaveReturnListener implements Listener {
             return;
         }
         String roomName = mcgo.getGameRoom().getRoomName();
+        // 未开局时 /mgc leave 不一定走 MatchSession.onLeave；在指令入口处立刻清一次 Tab，
+        // 再在 MGC 处理完离开之后补两次（2t / 10t），确保页眉页脚不会带到大厅或别的游戏。
+        MatchSession session = mcgo.session();
+        if (session != null) {
+            session.clearTab(player);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline()) {
+                    session.clearTab(player);
+                }
+            }, 2L);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline()) {
+                    session.clearTab(player);
+                }
+            }, 10L);
+        }
         Location target = null;
         if (plugin.roomBindings() != null) {
             var binding = plugin.roomBindings().get(roomName);
