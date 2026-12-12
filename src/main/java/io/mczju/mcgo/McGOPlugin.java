@@ -540,6 +540,15 @@ public final class McGOPlugin extends JavaPlugin {
                                                                 }
                                                                 return Command.SINGLE_SUCCESS;
                                                             })
+                                                            .then(Commands.literal("remove").executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.removeSpawn(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "type"), -1);
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            }))
                                                             .then(Commands.argument("index", IntegerArgumentType.integer(1, 20))
                                                                     .executes(context -> {
                                                                         Player player = player(context.getSource().getSender());
@@ -550,7 +559,17 @@ public final class McGOPlugin extends JavaPlugin {
                                                                                     IntegerArgumentType.getInteger(context, "index"));
                                                                         }
                                                                         return Command.SINGLE_SUCCESS;
-                                                                    })))))
+                                                                    })
+                                                                    .then(Commands.literal("remove").executes(context -> {
+                                                                        Player player = player(context.getSource().getSender());
+                                                                        if (player != null) {
+                                                                            BindingCommands.removeSpawn(player,
+                                                                                    StringArgumentType.getString(context, "room"),
+                                                                                    StringArgumentType.getString(context, "type"),
+                                                                                    IntegerArgumentType.getInteger(context, "index"));
+                                                                        }
+                                                                        return Command.SINGLE_SUCCESS;
+                                                                    }))))))
                                     .then(Commands.literal("site")
                                             .then(Commands.argument("room", StringArgumentType.word())
                                                     .then(Commands.argument("site", StringArgumentType.word())

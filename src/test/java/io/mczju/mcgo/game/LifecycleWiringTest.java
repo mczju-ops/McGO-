@@ -57,9 +57,12 @@ class LifecycleWiringTest {
                 "src/main/java/io/mczju/mcgo/McGOPlugin.java"));
         String session = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/game/MatchSession.java"));
+        String commands = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/map/BindingCommands.java"));
         assertTrue(binding.contains("display-name") && binding.contains("hidden"));
         assertTrue(menu.contains("displayName") && menu.contains("hidden"));
         assertTrue(plugin.contains("room") && plugin.contains("alias") && plugin.contains("hide"));
+        assertTrue(commands.contains("removeSpawn"));
         assertTrue(session.contains("roomDisplayName"), "Tab 房间名必须走显示别名");
     }
 

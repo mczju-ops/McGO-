@@ -141,6 +141,42 @@ public final class BindingCommands {
                 + (index >= 0 ? "[" + index + "]" : "") + " = " + coords(location), NamedTextColor.GREEN));
     }
 
+    /**
+     * 移除已绑定的出生点。
+     * 列表点（red/blue/ffa/bio/supply）必须带 1 基 index；waiting/spectator/return 用 remove 即可。
+     */
+    public static void removeSpawn(Player player, String roomName, String type, int index) {
+        McGORoom room = room(player, roomName);
+        if (room == null || !validType(type)) {
+            player.sendMessage(Component.text(
+                    "类型只能是 waiting/spectator/return/red/blue/ffa/bio/supply。", NamedTextColor.RED));
+            return;
+        }
+        RoomBindingService.Binding binding = McGOPlugin.getInstance().roomBindings().getOrCreate(roomName);
+        String key = type.toLowerCase(Locale.ROOT);
+        if (key.equals("waiting")) {
+            binding.waiting = null;
+            room.waitLocation = null;
+            room.save();
+        } else if (key.equals("spectator")) {
+            binding.spectator = null;
+        } else if (key.equals("return")) {
+            binding.returnPoint = null;
+        } else {
+            List<Location> list = binding.spawns.get(key);
+            int actual = index - 1;
+            if (list == null || actual < 0 || actual >= list.size()) {
+                player.sendMessage(Component.text(
+                        "没有 " + key + "[" + Math.max(1, index) + "] 这个点。", NamedTextColor.RED));
+                return;
+            }
+            list.remove(actual);
+        }
+        McGOPlugin.getInstance().roomBindings().save(roomName);
+        player.sendMessage(Component.text("已移除 " + roomName + " / " + key
+                + (index > 0 ? "[" + index + "]" : ""), NamedTextColor.GREEN));
+    }
+
     public static void setSite(Player player, String roomName, String siteName) {
         McGORoom room = room(player, roomName);
         if (room == null) {
