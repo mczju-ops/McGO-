@@ -34,6 +34,10 @@ public final class RoomBindingService {
 
     public static final class Binding {
         public String mapId = "dust";
+        /** 仅用于 /mcgo 菜单显示，不改变 MGC 内部房间名。 */
+        public String displayName = "";
+        /** true = 不在 /mcgo 房间列表显示，只能靠 /mcgo join 或 /mgc joinroom 加入。 */
+        public boolean hidden = false;
         public Location waiting;
         public Location spectator;
         public Location returnPoint;
@@ -85,6 +89,8 @@ public final class RoomBindingService {
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         Binding binding = new Binding();
         binding.mapId = yaml.getString("map-id", "dust");
+        binding.displayName = yaml.getString("display-name", "");
+        binding.hidden = yaml.getBoolean("hidden", false);
         String worldName = yaml.getString("world", "lobby");
         World world = Bukkit.getWorld(worldName);
         binding.waiting = location(yaml.getConfigurationSection("waiting-spawn"), world);
@@ -127,6 +133,12 @@ public final class RoomBindingService {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("room", room);
         yaml.set("map-id", binding.mapId);
+        if (binding.displayName != null && !binding.displayName.isBlank()) {
+            yaml.set("display-name", binding.displayName);
+        }
+        if (binding.hidden) {
+            yaml.set("hidden", true);
+        }
         String world = worldName(binding);
         yaml.set("world", world);
         writeLocation(yaml, "waiting-spawn", binding.waiting);
@@ -177,6 +189,30 @@ public final class RoomBindingService {
 
     public Binding getOrCreate(String room) {
         return bindings.computeIfAbsent(room, k -> new Binding());
+    }
+
+    /** 菜单显示名；未配置时回退内部房间名。 */
+    public String displayName(String room) {
+        Binding binding = bindings.get(room);
+        return binding == null || binding.displayName == null || binding.displayName.isBlank()
+                ? room : binding.displayName;
+    }
+
+    public boolean hidden(String room) {
+        Binding binding = bindings.get(room);
+        return binding != null && binding.hidden;
+    }
+
+    public void setDisplayName(String room, String displayName) {
+        Binding binding = getOrCreate(room);
+        binding.displayName = displayName == null ? "" : displayName.trim();
+        save(room);
+    }
+
+    public void setHidden(String room, boolean hidden) {
+        Binding binding = getOrCreate(room);
+        binding.hidden = hidden;
+        save(room);
     }
 
     public void clear(String room) {

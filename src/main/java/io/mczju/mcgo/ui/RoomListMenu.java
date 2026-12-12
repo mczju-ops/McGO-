@@ -4,6 +4,7 @@ import com.github.mczjuops.mczjugamecore.MCZJUGameCore;
 import com.github.mczjuops.mczjugamecore.game.AbstractGame;
 import com.github.mczjuops.mczjugamecore.game.room.AbstractGameRoom;
 import com.github.mczjuops.mczjugamecore.game.room.GameRoomState;
+import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.game.McGOGame;
 import io.mczju.mcgo.game.McGORoom;
 import io.mczju.mcgo.game.mode.Mode;
@@ -42,6 +43,10 @@ public final class RoomListMenu {
 
         List<AbstractGameRoom> rooms = new ArrayList<>(
                 MCZJUGameCore.getGameRoomManager().getGameRooms(McGOGame.ID));
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.roomBindings() != null) {
+            rooms.removeIf(room -> plugin.roomBindings().hidden(room.getRoomName()));
+        }
         rooms.sort(Comparator.comparing(AbstractGameRoom::getRoomName));
 
         int[] cardSlots = {
@@ -69,12 +74,16 @@ public final class RoomListMenu {
             owner = mcgoGame.session().ownerName();
         }
         String state = room.getState() == GameRoomState.READY ? "等待中" : "进行中";
-        return GuiItems.item(Material.GRASS_BLOCK, room.getRoomName(), NamedTextColor.GOLD,
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        String displayName = plugin != null && plugin.roomBindings() != null
+                ? plugin.roomBindings().displayName(room.getRoomName()) : room.getRoomName();
+        return GuiItems.item(Material.GRASS_BLOCK, displayName, NamedTextColor.GOLD,
                 "模式  " + mode,
                 "地图  " + map,
                 "状态  " + state,
                 "在线  " + online,
                 "房主  " + owner,
+                "房间  " + room.getRoomName(),
                 "",
                 "点击加入（/mgc joinroom mcgo " + room.getRoomName() + "）");
     }

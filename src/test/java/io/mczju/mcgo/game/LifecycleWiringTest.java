@@ -48,6 +48,19 @@ class LifecycleWiringTest {
     }
 
     @Test
+    void roomAliasAndHideAreWired() throws IOException {
+        String binding = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/map/RoomBindingService.java"));
+        String menu = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/ui/RoomListMenu.java"));
+        String plugin = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/McGOPlugin.java"));
+        assertTrue(binding.contains("display-name") && binding.contains("hidden"));
+        assertTrue(menu.contains("displayName") && menu.contains("hidden"));
+        assertTrue(plugin.contains("room") && plugin.contains("alias") && plugin.contains("hide"));
+    }
+
+    @Test
     void taserAndUtilityItemsAreWired() throws IOException {
         String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));

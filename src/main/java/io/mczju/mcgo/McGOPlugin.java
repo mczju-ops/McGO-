@@ -605,6 +605,47 @@ public final class McGOPlugin extends JavaPlugin {
                                                                 }
                                                                 return Command.SINGLE_SUCCESS;
                                                             })))))
+                            .then(Commands.literal("room")
+                                    .then(Commands.literal("alias")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .then(Commands.literal("clear").executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.setAlias(player,
+                                                                    StringArgumentType.getString(context, "room"), "clear");
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    }))
+                                                    .then(Commands.argument("display", StringArgumentType.greedyString())
+                                                            .executes(context -> {
+                                                                Player player = player(context.getSource().getSender());
+                                                                if (player != null) {
+                                                                    BindingCommands.setAlias(player,
+                                                                            StringArgumentType.getString(context, "room"),
+                                                                            StringArgumentType.getString(context, "display"));
+                                                                }
+                                                                return Command.SINGLE_SUCCESS;
+                                                            }))))
+                                    .then(Commands.literal("hide")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.setHidden(player,
+                                                                    StringArgumentType.getString(context, "room"), true);
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    })))
+                                    .then(Commands.literal("show")
+                                            .then(Commands.argument("room", StringArgumentType.word())
+                                                    .executes(context -> {
+                                                        Player player = player(context.getSource().getSender());
+                                                        if (player != null) {
+                                                            BindingCommands.setHidden(player,
+                                                                    StringArgumentType.getString(context, "room"), false);
+                                                        }
+                                                        return Command.SINGLE_SUCCESS;
+                                                    }))))
                             .then(Commands.literal("reload").executes(context -> {
                                 CommandSender sender = context.getSource().getSender();
                                 try {

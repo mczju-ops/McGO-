@@ -66,6 +66,38 @@ public final class BindingCommands {
         player.sendMessage(Component.text("房间 " + roomName + " 绑定地图 " + mapId, NamedTextColor.GREEN));
     }
 
+    /** /mcgoop room alias <room> <显示名|clear>：只改 /mcgo 菜单显示，不改 MGC 房间名。 */
+    public static void setAlias(Player player, String roomName, String displayName) {
+        if (room(player, roomName) == null) {
+            return;
+        }
+        String alias = displayName == null ? "" : displayName.trim();
+        if (alias.length() > 64) {
+            player.sendMessage(Component.text("显示名最长 64 个字符。", NamedTextColor.RED));
+            return;
+        }
+        if (alias.equalsIgnoreCase("clear") || alias.isEmpty()) {
+            McGOPlugin.getInstance().roomBindings().setDisplayName(roomName, "");
+            player.sendMessage(Component.text("已清除 " + roomName + " 的显示名。", NamedTextColor.GREEN));
+            return;
+        }
+        McGOPlugin.getInstance().roomBindings().setDisplayName(roomName, alias);
+        player.sendMessage(Component.text("已将 " + roomName + " 的 /mcgo 显示名设为 " + alias,
+                NamedTextColor.GREEN));
+    }
+
+    /** /mcgoop room hide|show <room>：隐藏后仍可用 /mcgo join 或 /mgc joinroom 加入。 */
+    public static void setHidden(Player player, String roomName, boolean hidden) {
+        if (room(player, roomName) == null) {
+            return;
+        }
+        McGOPlugin.getInstance().roomBindings().setHidden(roomName, hidden);
+        player.sendMessage(Component.text(hidden
+                        ? "已隐藏房间 " + roomName + "：/mcgo 列表不可见，仍可用指令加入。"
+                        : "已恢复显示房间 " + roomName + "。",
+                hidden ? NamedTextColor.YELLOW : NamedTextColor.GREEN));
+    }
+
     public static void setSpawn(Player player, String roomName, String type, int index) {
         McGORoom room = room(player, roomName);
         if (room == null || !validType(type)) {
