@@ -34,21 +34,27 @@ public final class ItemFactory {
     private final JavaPlugin plugin;
     private final NamespacedKey weaponKey;
     private final NamespacedKey ammoKey;
+    private final NamespacedKey reserveKey;
     private final NamespacedKey knifeKey;
     private final NamespacedKey knifeDamageKey;
     private final NamespacedKey knifeSpeedKey;
     private final NamespacedKey peachKey;
     private final NamespacedKey slotPlaceholderKey;
+    private final NamespacedKey utilitySpyglassKey;
+    private final NamespacedKey taserKey;
 
     public ItemFactory(JavaPlugin plugin) {
         this.plugin = plugin;
         this.weaponKey = new NamespacedKey(plugin, "weapon");
         this.ammoKey = new NamespacedKey(plugin, "ammo");
+        this.reserveKey = new NamespacedKey(plugin, "ammo_reserve");
         this.knifeKey = new NamespacedKey(plugin, "knife");
         this.knifeDamageKey = new NamespacedKey(plugin, "knife_damage");
         this.knifeSpeedKey = new NamespacedKey(plugin, "knife_speed");
         this.peachKey = new NamespacedKey(plugin, "peach_sword");
         this.slotPlaceholderKey = new NamespacedKey(plugin, "slot_placeholder");
+        this.utilitySpyglassKey = new NamespacedKey(plugin, "utility_spyglass");
+        this.taserKey = new NamespacedKey(plugin, "taser");
     }
 
     /** 1~5 号槽中“没有对应物品”的灰色玻璃占位符；协同换枪/换包靠它判断栏位。 */
@@ -81,6 +87,46 @@ public final class ItemFactory {
         Integer value = stack.getItemMeta().getPersistentDataContainer()
                 .get(slotPlaceholderKey, PersistentDataType.INTEGER);
         return value != null && value == slot;
+    }
+
+    /** 7 号位原版望远镜：用于修复开镜死亡后灵敏度变化；8 号位是游戏菜单。 */
+    public ItemStack utilitySpyglass() {
+        ItemStack stack = new ItemStack(Material.SPYGLASS);
+        ItemMeta meta = stack.getItemMeta();
+        meta.getPersistentDataContainer().set(utilitySpyglassKey, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    /** 6 号位电击枪：右键 3 格 hitscan，5 秒冷却。 */
+    public ItemStack taser() {
+        ItemStack stack = new ItemStack(Material.LIGHTNING_ROD);
+        ItemMeta meta = stack.getItemMeta();
+        meta.displayName(Component.text("电击枪", NamedTextColor.AQUA)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text("击晕靠近的敌人", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false)));
+        meta.getPersistentDataContainer().set(taserKey, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+
+    public void giveUtilityItems(Player player) {
+        // 电击枪改为购买道具（4 号槽，与拆弹器互斥），这里只发 7 号位望远镜。
+        player.getInventory().setItem(7, utilitySpyglass());
+    }
+
+    public boolean isUtilitySpyglass(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer()
+                .has(utilitySpyglassKey, PersistentDataType.BYTE);
+    }
+
+    public boolean isTaser(ItemStack stack) {
+        return stack != null && stack.hasItemMeta()
+                && stack.getItemMeta().getPersistentDataContainer()
+                .has(taserKey, PersistentDataType.BYTE);
     }
 
     public ItemStack createWeapon(WeaponSpec spec, int ammo, boolean scoped) {
@@ -137,8 +183,10 @@ public final class ItemFactory {
             }
         }
         if (scoped) {
+            // Sculk 的假开镜按用户要求只减速 50%；其余假开镜保持 55%。
+            double reduction = "sculk".equals(spec.id()) ? -0.50 : -0.55;
             meta.addAttributeModifier(Attribute.MOVEMENT_SPEED,
-                    new AttributeModifier(key, -0.55,
+                    new AttributeModifier(key, reduction,
                             AttributeModifier.Operation.MULTIPLY_SCALAR_1,
                             EquipmentSlotGroup.HAND));
         }
@@ -256,6 +304,53 @@ public final class ItemFactory {
         stack.setItemMeta(meta);
     }
 
+    /** 备弹；{@code null} = 无限备弹（非幽灵模式/旧物品）。 */
+    public Integer reserve(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return null;
+        }
+        return stack.getItemMeta().getPersistentDataContainer()
+                .get(reserveKey, PersistentDataType.INTEGER);
+    }
+
+    public void setReserve(ItemStack stack, int reserve) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        meta.getPersistentDataContainer().set(reserveKey, PersistentDataType.INTEGER, Math.max(0, reserve));
+        stack.setItemMeta(meta);
+    }
+
+    /** 幽灵补给枪：满弹匣 + 默认 2 个弹匣备弹（总 3 匣；Nether 等可用 ghost-total-ammo 覆盖）。 */
+    public ItemStack createGhostWeapon(WeaponSpec spec) {
+        ItemStack stack = createWeapon(spec, spec.magazine(), false);
+        setReserve(stack, AmmoReserve.ghostInitial(spec.magazine(), spec.ghostTotalAmmo()));
+        return stack;
+    }
+
+    /** 幽灵防守方每回合发的枪（含 Block-19）同样按总弹量写备弹。 */
+    public void applyGhostAmmoReserve(Player player, WeaponCatalog catalog) {
+        if (player == null || catalog == null) {
+            return;
+        }
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            applyGhostAmmoReserve(inventory.getItem(slot), catalog);
+        }
+        applyGhostAmmoReserve(inventory.getItemInOffHand(), catalog);
+    }
+
+    private void applyGhostAmmoReserve(ItemStack stack, WeaponCatalog catalog) {
+        if (!isWeapon(stack)) {
+            return;
+        }
+        WeaponSpec spec = catalog.weapon(weaponId(stack));
+        if (spec != null) {
+            setReserve(stack, AmmoReserve.ghostInitial(spec.magazine(), spec.ghostTotalAmmo()));
+        }
+    }
+
     public void updateLore(ItemStack stack, WeaponSpec spec, int ammo, boolean scoped) {
         // 局内武器 lore 只保留 description；数值/开火提示只在图鉴里。
         ItemMeta meta = stack.getItemMeta();
@@ -326,6 +421,7 @@ public final class ItemFactory {
             // 档案未就绪时退回默认铁剑。
         }
         player.getInventory().setItem(2, createKnife(skin));
+        giveUtilityItems(player);
     }
 
     private String hintOf(WeaponSpec spec, boolean scoped) {

@@ -15,6 +15,11 @@ class GoCoinRulesTest {
     }
 
     @Test
+    void bioMatchRewardIsFixedThousand() {
+        assertEquals(1000, GoCoinRules.BIO_MATCH_COMPLETE);
+    }
+
+    @Test
     void ffaRewardIsPerThreeMinutes() {
         assertEquals(0, GoCoinRules.ffaReward(0));
         assertEquals(100, GoCoinRules.ffaReward(1));

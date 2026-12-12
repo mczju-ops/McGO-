@@ -430,6 +430,7 @@ public final class GrenadeService implements Listener {
                     if (!state.session.isCombatReady(viewer.getUniqueId())
                             || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR
                             || viewer.getWorld() != origin.getWorld()
+                            || !state.session.damageAllowedBetween(state.owner, viewer.getUniqueId())
                             || viewer.getLocation().distanceSquared(origin) > 4.0 * 4.0) {
                         continue;
                     }

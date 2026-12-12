@@ -4,12 +4,16 @@ import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.github.mczjuops.mczjugamecore.player.strategy.PlayerQuitReason;
 import com.github.mczjuops.mczjugamecore.player.strategy.impl.DefaultPlayerQuitStrategy;
 import io.mczju.mcgo.McGOPlugin;
-import io.mczju.mcgo.game.mode.Mode;
 
 /**
- * 退出/掉线统一清理：先摘掉 McGO 物品与会话状态，再交给 MGC 默认策略。
+ * 退出/掉线统一清理：先摘掉 McGO 物品与会话状态，再决定是否交给 MGC 默认策略。
  *
  * <p>不清理会出现在"带枪出房间"的问题；只删自己的 PDC 物品，不碰大厅道具。
+ *
+ * <p>2026-12-13：MGC 的 {@code DefaultPlayerQuitStrategy} 就是 {@code abortGame}，
+ * 旧代码只对 FFA 做“还有人就保留房间”，导致其它模式一人退出整房解散。
+ * 现在所有模式统一：还有别的在线真人就不 abort；只有最后一人退出才释放房间。
+ * 这也让 MGC 原生 {@code AutoReconnect} 有原局可回。
  */
 public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
 
@@ -59,22 +63,19 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
         if (session != null) {
             session.onLeave(player);
         }
-        // MGC 默认退出策略会 abortGame（整房关闭）。FFA 只要还有人，就保持房间运行。
+        // MGC 默认退出策略会 abortGame（整房关闭）。所有模式统一：只要还有别的在线真人，
+        // 就不 abort，让房间继续；只有真的没人了才交给 MGC 释放房间。
         // 不只看 session：MGC 在调用策略前已经从 playerGameMap 移除玩家，session 可能已被清空。
-        boolean ffaRoom = (mcgoGame.getGameRoom() instanceof McGORoom room
-                && Mode.fromRoomValueOrDefault(room.mode, Mode.TDM) == Mode.FFA)
-                || (session != null && session.isFfa());
         boolean hasOther = mcgoGame.getPlayers().stream()
                 .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId()))
                 || (session != null && session.players().stream()
                 .anyMatch(p -> !p.getUniqueId().equals(player.getUniqueId())));
-        boolean keepFfaRoom = ffaRoom && hasOther;
         if (plugin.config().debug()) {
-            plugin.getLogger().info("McGO 退出：玩家=" + player.getName() + " 模式="
-                    + (ffaRoom ? "FFA" : "其它") + " 剩余=" + hasOther
-                    + " 保留房间=" + keepFfaRoom);
+            plugin.getLogger().info("McGO 退出：玩家=" + player.getName()
+                    + " 原因=" + reason + " 剩余=" + hasOther
+                    + " 保留房间=" + hasOther);
         }
-        if (!keepFfaRoom) {
+        if (!hasOther) {
             super.onPlayerQuit(player, reason);
         }
         if (reason == PlayerQuitReason.COMMAND_QUIT) {

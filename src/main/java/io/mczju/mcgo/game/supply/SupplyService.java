@@ -471,13 +471,14 @@ public final class SupplyService {
             }
             WeaponSpec spec = ghostPool.get(
                     java.util.concurrent.ThreadLocalRandom.current().nextInt(ghostPool.size()));
-            return plugin.weaponService().items().createWeapon(spec, spec.magazine(), false);
+            // 幽灵补给枪：满弹匣 + 1 个弹匣备弹（总 2 匣）。
+            return plugin.weaponService().items().createGhostWeapon(spec);
         }
         // 生化补给池（13 §3.8 权重）：quartz20 / creeper20 / mace15 / awither10 /
-        // bridgekeeper10 / 生化手雷15 / 防弹衣 II 10。
-        String[] ids = {"quartz191", "creeper47", "mace1", "awither", "bridgekeeper",
+        // bridgekeeper10 / evoker8 10 / 生化手雷15 / 防弹衣 II 10（总权重 110）。
+        String[] ids = {"quartz191", "creeper47", "mace1", "awither", "bridgekeeper", "evoker8",
                 "bio_grenade", "armor2"};
-        int[] weights = {20, 20, 15, 10, 10, 15, 10};
+        int[] weights = {20, 20, 15, 10, 10, 10, 15, 10};
         int pick = SupplyWeights.pick(weights, java.util.concurrent.ThreadLocalRandom.current()
                 .nextInt(SupplyWeights.total(weights)));
         String id = ids[pick];

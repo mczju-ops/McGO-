@@ -1,11 +1,12 @@
 # McGO 局外商店商品（唯一数据源）
 # 与 docs/design/07 §2.2、§3 同步。价格单位 Go 币；外观不影响任何数值。
-# category: TRAIL / HIT / KNIFE；tier: DEFAULT / RARE / EPIC / LEGENDARY
+# category: TRAIL / HIT / KNIFE / ZOMBIE；tier: DEFAULT / RARE / EPIC / LEGENDARY
 # particle/particle2: 26.2 的 Particle 注册名；color/color2: #RRGGBB（仅 DUST 用）
+# 所有 DUST 拖尾统一用 size 0.35（细尘：尺寸小、寿命约 3~14 tick）；代码常量在 ShopService。
 # material: HIT 的 BLOCK 数据、KNIFE 的物品材质
 
 meta:
-  data-version: 1
+  data-version: 7
 
 items:
 
@@ -15,8 +16,9 @@ items:
     name: "默认弹道"
     tier: DEFAULT
     price: 0
-    particle: CRIT
-    description: "默认的弹道拖尾"
+    particle: DUST
+    color: "#FFFFFF"
+    description: "默认的白色细线弹道"
 
   trail_firework_red:
     category: TRAIL
@@ -106,14 +108,6 @@ items:
     description: "粉色烟花拖尾"
     particle: DUST
     color: "#FFAAFF"
-  trail_firework_white:
-    category: TRAIL
-    name: "烟花·白"
-    tier: RARE
-    price: 1000
-    description: "白色烟花拖尾"
-    particle: DUST
-    color: "#FFFFFF"
   trail_firework_gray:
     category: TRAIL
     name: "烟花·灰"
@@ -263,6 +257,15 @@ items:
     description: "灵魂与声波粒子拖尾"
     particle: SOUL
     particle2: SONIC_BOOM
+  trail_rainbow:
+    category: TRAIL
+    name: "虹彩"
+    tier: LEGENDARY
+    price: 5000
+    description: "七彩细线弹道"
+    particle: DUST
+    # 兜底色；实际渲染由 ShopService 特判，按弹道步进逐颗换色。
+    color: "#FFFFFF"
 
   # ---------------- 命中爆开 ----------------
   hit_default:
@@ -419,3 +422,59 @@ items:
     description: "近战武器"
     material: GOLDEN_SPEAR
     material-fallback: GOLDEN_SWORD
+
+  # ---------------- 生化角色（docs/design/14 §5） ----------------
+  berserk:
+    category: ZOMBIE
+    name: "绿巨人"
+    tier: DEFAULT
+    price: 0
+    description: "狂暴：10 秒速度 V；进化：伤害吸收 II"
+  flash:
+    category: ZOMBIE
+    name: "炫目幽灵"
+    tier: DEFAULT
+    price: 0
+    description: "闪光：获得 1 枚闪光弹；进化：立刻获得 2 枚（同类上限 2）"
+  smoke:
+    category: ZOMBIE
+    name: "迷雾幽灵"
+    tier: DEFAULT
+    price: 0
+    description: "烟雾：获得 1 枚烟雾弹；进化：回满生命"
+  poison:
+    category: ZOMBIE
+    name: "腐蚀幽灵"
+    tier: DEFAULT
+    price: 0
+    description: "剧毒：获得 1 枚毒气弹；进化：生命恢复 I"
+  grenade:
+    category: ZOMBIE
+    name: "灵魂忍者"
+    tier: RARE
+    price: 1000
+    description: "手雷：获得 1 枚手雷；进化：速度 III"
+  disguise:
+    category: ZOMBIE
+    name: "暗影幽灵"
+    tier: RARE
+    price: 1000
+    description: "伪装：10 秒完全隐身；进化：永久隐身（本回合，死亡清空）"
+  leap:
+    category: ZOMBIE
+    name: "疯狂宝贝"
+    tier: RARE
+    price: 1000
+    description: "狂跃：10 秒跳跃提升 V；进化：常态跳跃提升 II"
+  regen:
+    category: ZOMBIE
+    name: "幽灵母体"
+    tier: RARE
+    price: 1000
+    description: "再生：10 秒生命恢复 III；进化：生命提升 V（最大 40，不补当前血）"
+  harden:
+    category: ZOMBIE
+    name: "钙化幽灵"
+    tier: RARE
+    price: 1000
+    description: "硬化：4 秒缓慢 III + 抗性 V + 无击退；进化：不再缓慢"

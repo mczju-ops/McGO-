@@ -148,6 +148,23 @@ public final class GoCoinService implements Listener {
         return amount;
     }
 
+    /**
+     * 生化完成一局：固定 1000，不判 0 击杀连败（僵尸可能整局 0 击杀）。
+     * 由 finishBioMatch 在正常结算时调用；中止/退出不发。
+     */
+    public long rewardBioMatch(UUID uuid, String reason) {
+        McGOPlayerData data = data(uuid);
+        if (data == null) {
+            return 0;
+        }
+        long amount = GoCoinRules.BIO_MATCH_COMPLETE;
+        long before = data.goCoins;
+        data.goCoins = GoCoinRules.add(before, amount);
+        data.touch();
+        audit(uuid, amount, before, data.goCoins, reason);
+        return amount;
+    }
+
     /** FFA 每满 3 分钟发一次；离开时由调用方把剩余分钟补进来。 */
     public long rewardFfa(UUID uuid, long minutes, String reason) {
         if (minutes <= 0) {

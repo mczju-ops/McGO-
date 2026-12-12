@@ -9,9 +9,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * McGO 配置快照。
  *
- * <p>M0 只解析房间数量与大厅落点；后续按 {@code docs/data/round-rules.yml}
- * 扩展为模式/回合/经济等完整快照。加载时一次性解析完成，业务代码只读快照，
- * 避免在热路径反复读 YAML。
+ * <p>当前解析房间数量、大厅落点、调试开关与枪械命中判定半径；后续按
+ * {@code docs/data/round-rules.yml} 扩展为模式/回合/经济等完整快照。
+ * 加载时一次性解析完成，业务代码只读快照，避免在热路径反复读 YAML。
  */
 public final class ConfigManager {
 
@@ -35,12 +35,22 @@ public final class ConfigManager {
         float yaw = (float) config.getDouble("lobby.spawn.yaw", 0);
         float pitch = (float) config.getDouble("lobby.spawn.pitch", 0);
         boolean debug = config.getBoolean("debug", false);
+        // 命中判定半径：负数/超大/非数值都归一到安全区间，避免误配后整局打不中或"吸星大法"。
+        double rawHitRaySize = config.getDouble("combat.hitbox.ray-size", 0.0);
+        double hitRaySize = Double.isFinite(rawHitRaySize)
+                ? Math.max(0.0, Math.min(1.0, rawHitRaySize))
+                : 0.0;
 
-        this.snapshot = new Snapshot(roomCount, world, x, y, z, yaw, pitch, debug);
+        this.snapshot = new Snapshot(roomCount, world, x, y, z, yaw, pitch, debug, hitRaySize);
     }
 
     public Snapshot snapshot() {
         return snapshot;
+    }
+
+    /** 枪械命中判定：射线包裹实体碰撞箱的半径（格）；0 = 严格贴合原版碰撞箱。 */
+    public double hitRaySize() {
+        return snapshot.hitRaySize();
     }
 
     public int defaultRoomCount() {
@@ -69,10 +79,11 @@ public final class ConfigManager {
             double z,
             float yaw,
             float pitch,
-            boolean debug
+            boolean debug,
+            double hitRaySize
     ) {
         public static Snapshot defaults() {
-            return new Snapshot(0, "lobby", 0, 65, 0, 0, 0, false);
+            return new Snapshot(0, "lobby", 0, 65, 0, 0, 0, false, 0.0);
         }
     }
 }

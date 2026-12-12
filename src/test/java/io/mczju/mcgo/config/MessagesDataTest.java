@@ -16,7 +16,7 @@ class MessagesDataTest {
         assertTrue(file.isFile(), "缺少 messages.yml");
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         for (String key : new String[]{
-                "shop.title", "shop.tab.trail", "shop.tab.hit", "shop.tab.knife",
+                "shop.title", "shop.tab.trail", "shop.tab.hit", "shop.tab.knife", "shop.tab.zombie",
                 "shop.status.buy", "shop.confirm.buy",
                 "loadout.title", "settings.title",
                 "weapon.lore.description", "weapon.lore.damage", "weapon.lore.hint-scope",

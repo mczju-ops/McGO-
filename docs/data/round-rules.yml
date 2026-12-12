@@ -121,9 +121,9 @@ modes:
     zombie:                         # 坦度靠减伤，不靠生命上限（13 §2.12 / §3.3.3）
       real-health: 20
       armor-value: 0                # 负修饰符归零，只留保护附魔
-      protection-enchant-level: 5   # 四件皮革甲 → EPF 20 → -80%
+      protection-enchant-level: 5   # 2026-12-12 用户要求回调 V；四件皮革甲 → EPF 20 → -80%
       resistance-amplifier: 3       # 抗性提升 IV → -80%
-      effective-hp-note: "≈500（20/0.04），需实机木桩标定；用户口径 250"
+      effective-hp-note: "≈500（20/0.04）；保护 V 80% × 抗性 IV 80%"
     zombie-respawn-ticks: 30        # 被枪械击杀后 1.5s 复活（Q03 可能改为 8~10s）
     spawn-protection-ticks: 30
     zombie-skill:                   # 用户 2026-12-11 裁定
@@ -136,6 +136,7 @@ modes:
       effects:
         speed-amplifier: 3          # 速度 IV = ×1.8
         strength-amplifier: 3       # 力量 IV = +12 刀伤（20 → 32）
+        jump-boost-amplifier: 2     # 2026-12-12 追加：跳跃提升 III（amplifier 2）
       restore-match-speed-after: true   # 结束后重挂常驻速度 II
       usable-during-convert-invuln: false
       sound: "minecraft:entity.ravager.roar"
@@ -146,9 +147,9 @@ modes:
       resistance-amplifier: 3       # 抗性 IV
       regeneration-amplifier: 0     # 生命恢复 I
     peach-sword:
-      sharpness: 600                # 木剑 4 + 锋利 600(300.5) + 玩家 1 = 305.5
+      sharpness: 600                # 历史值；当前实现走真实伤害 20，不再用锋利
       unbreakable: true
-      target-hits-on-zombie: 2      # 验收硬指标；锋利等级按实测有效血量标定
+      target-hits-on-zombie: 1      # 真实伤害 20 对 20 真实血 → 一刀
     permanent-kill-sources: [KNIFE, BIO_GRENADE]
     victory:
       zombies-wiped: HUMAN
@@ -177,7 +178,7 @@ modes:
   ghost:
     display-name: "幽灵"
     min-players-per-team: 1
-    max-players-per-team: 5
+    max-players-per-team: 10
     win-rounds-choices: [5, 6, 7, 8, 9]
     win-rounds-default: 7
     half-swap: true                 # 非对称模式必须换边（Q17）
@@ -199,6 +200,8 @@ modes:
       count: 5                      # 10 份是笔误
       respawn: ROUND_START
       defenders-only: true
+      ammo-total-magazines: 3       # 每把枪总弹量 = 弹匣×3（装填 + 2 组备弹）
+      nether-total-ammo: 200        # Nether 例外：总共 200 发，没有备弹
       pool: [magma1014, evoker8, him416c, bridgekeeper, nether]
 
 
@@ -279,7 +282,8 @@ weapons:
     illusioner700: { mode: SPYGLASS, fire: RELEASE, min-ticks: 10 }
     fortune: { mode: FAKE, fire: RIGHT_CLICK, scope-toggle: LEFT_CLICK, texture: SWAP_ON_SCOPE }
   trails:
-    default: CRIT               # 箭矢拖尾/玩家重击粒子
+    default: WHITE_DUST         # 白色细尘（DUST，size 0.35）
+    rainbow: PURCHASABLE        # 七彩「虹彩」是传说皮肤
     crystal: PURCHASABLE        # 水晶拖尾是商店皮肤
   hit-particles:
     body: DEFAULT_OR_SKIN       # 铁块破碎 / 已购买命中特效

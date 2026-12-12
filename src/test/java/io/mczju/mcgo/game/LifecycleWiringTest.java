@@ -1,0 +1,92 @@
+package io.mczju.mcgo.game;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 生命周期接线守卫：
+ * - 01 修复：最后一人退出时先拿住 session 再 super，且 stop 会按名册补清 Tab；
+ * - 02 修复：队伍加入必须走 onPartyJoin 同步 MatchSession；
+ * - 03 修复：所有模式 keepRoom，最后一人退出才交给 MGC abort。
+ */
+class LifecycleWiringTest {
+
+    @Test
+    void waitStrategyKeepsSessionBeforeSuperAndHandlesParty() throws IOException {
+        String pool = pool("io/mczju/mcgo/game/McgoWaitStrategy.class");
+        assertTrue(pool.contains("onPartyJoin"), "McgoWaitStrategy 必须覆写 onPartyJoin");
+        assertTrue(pool.contains("clearTab"), "退出时必须有 clearTab");
+        // 不能再出现旧顺序：super.onPlayerLeave 先执行的话，最后一人路径会丢 session。
+        // 这里用方法名出现次数做弱守卫，真正的顺序由实机冒烟兜底。
+        assertTrue(pool.contains("onPlayerLeave"));
+    }
+
+    @Test
+    void gameImplementsAutoReconnect() throws IOException {
+        String pool = pool("io/mczju/mcgo/game/McGOGame.class");
+        assertTrue(pool.contains("AutoReconnect"), "McGOGame 必须实现 MGC 的 AutoReconnect");
+    }
+
+    @Test
+    void quitStrategyNoLongerOnlyKeepsFfaRoom() throws IOException {
+        String pool = pool("io/mczju/mcgo/game/McgoQuitStrategy.class");
+        assertFalse(pool.contains("isFfa"), "退出保留房间不能再按 FFA 分叉");
+    }
+
+    @Test
+    void bioMidJoinBecomesSpectator() throws IOException {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/MatchSession.java"));
+        assertTrue(source.contains("生化对局进行中"), "生化中途加入必须提示本回合观战");
+    }
+
+    @Test
+    void taserAndUtilityItemsAreWired() throws IOException {
+        String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));
+        String items = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/ItemFactory.java"));
+        assertTrue(weapon.contains("onTaserInteract"), "电击枪必须注册右键入口");
+        assertTrue(items.contains("giveUtilityItems") && items.contains("isTaser"),
+                "所有模式必须发 6/7 号位道具并带归属标记");
+    }
+
+    @Test
+    void shotgunKnockbackHonorsHarden() throws IOException {
+        String pool = pool("io/mczju/mcgo/weapon/WeaponService.class");
+        assertTrue(pool.contains("isHardenActive"), "霰弹击退必须检查硬化状态");
+    }
+
+    @Test
+    void evolutionShowsActionBarText() throws IOException {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/bio/ZombieSkillService.java"));
+        assertTrue(source.contains("已进化：你变得更强大了！"));
+        assertTrue(!source.contains("showTitle(Title.title"), "进化不应弹 Title 挡视野");
+        assertTrue(source.contains("useDisguise") && source.contains("setInvisible(true)"),
+                "伪装必须像幽灵模式一样 setInvisible(true)");
+        assertTrue(source.contains("hideArmor") && source.contains("restoreHiddenArmor"),
+                "伪装必须隐藏护甲轮廓并显形后穿回");
+    }
+
+    @Test
+    void stopClearsTabByRoster() throws IOException {
+        String pool = pool("io/mczju/mcgo/game/MatchSession.class");
+        assertTrue(pool.contains("matchRoster"));
+        assertTrue(pool.contains("resetTab"));
+    }
+
+    private String pool(String resource) throws IOException {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream(resource)) {
+            assertNotNull(in, "缺少 class：" + resource);
+            return new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+        }
+    }
+}

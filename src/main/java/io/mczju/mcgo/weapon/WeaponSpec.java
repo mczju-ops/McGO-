@@ -28,7 +28,9 @@ public record WeaponSpec(
         String scope,
         int burstCount,
         int burstCooldown,
-        String description
+        String description,
+        /** 幽灵模式总弹量；0 = 弹匣 × 3（默认），>0 为绝对总弹量（如 Nether 200）。 */
+        int ghostTotalAmmo
 ) {
 
     public boolean isShotgun() {

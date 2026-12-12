@@ -8,11 +8,13 @@ shop:
     trail: "<white>弹道</white>"
     hit: "<white>命中特效</white>"
     knife: "<white>近战武器皮肤</white>"
+    zombie: "<white>生化角色</white>"
   balance: "<gold>Go 币 {balance}</gold>"
   hint-switch: "<gray>点击切换分类</gray>"
   status:
     equipped: "<green>已装备</green>"
     owned: "<green>已拥有</green>"
+    select: "<white>已解锁 · 左键选择</white>"
     buy: "<white>左键购买</white>"
     no-coins: "<red>Go 币不足（还差 {missing}）</red>"
     preview: "<aqua>右键预览</aqua>"
@@ -93,6 +95,9 @@ weapon:
   actionbar:
     ammo: "<white>弹药  {ammo} / {magazine}</white>"
     ammo-low: "<red>弹药  {ammo} / {magazine}</red>"
+    ammo-reserve: "<white>弹药  {ammo} / {magazine}  ·  备弹 {reserve}</white>"
+    ammo-low-reserve: "<red>弹药  {ammo} / {magazine}  ·  备弹 {reserve}</red>"
+    no-reserve: "<red>备弹耗尽</red>"
     ammo-full: "<gray>弹药已满</gray>"
     reloading: "<yellow>换弹中…</yellow>"
     shell-by-shell: "<yellow>装填一发…</yellow>"

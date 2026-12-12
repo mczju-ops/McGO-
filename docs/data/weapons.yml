@@ -5,12 +5,13 @@
 #   - 伤害/价格/弹匣/换弹/移速/射速/爆头/射程预设：策划草案原文
 #   - 切枪时间/最大距离/霰弹锥形：用户 2026-12-08 裁定（见 docs/待裁定问题.md、ADR 0007）
 # 子弹：水晶弹药机制 = 即时命中（hitscan），不生成任何实体。
-# 默认拖尾是箭矢拖尾（CRIT 重击粒子）；水晶拖尾是商店皮肤。
+# 默认拖尾是白色细尘（DUST，size 0.35）；七彩「虹彩」与水晶拖尾是商店皮肤。
 # 霰弹：照搬工匠弩龙息弹药——60° 锥形、8 格、对范围内所有敌人造成伤害（无弹丸概念）。
+# 幽灵总弹量：默认 = 弹匣 × 3（装填 1 + 备弹 2）；可选 ghost-total-ammo 指定绝对总弹量（Nether=200，无备弹）。
 # 单位：伤害 = HP 点（玩家 20 点生命）；时间 = tick（20 tick = 1 秒）。
 
 meta:
-  data-version: 5
+  data-version: 9
   player-max-health: 20.0
   default-pistol: block19
   reload-ammo: infinite
@@ -122,7 +123,7 @@ weapons:
     name: "Vindicator"
     description: "正如卫道士一般，快速且致命"
     category: SMG
-    price: 1800
+    price: 1300
     damage: 9
     headshot: 2.0
     magazine: 17
@@ -160,7 +161,7 @@ weapons:
     name: "Pillager-90"
     description: "冲锋，尽情倾泻子弹吧！"
     category: SMG
-    price: 2300
+    price: 1700
     damage: 5
     headshot: 1.5
     magazine: 50
@@ -179,7 +180,7 @@ weapons:
     name: "Minec-10"
     description: "短小精悍的微声冲锋枪"
     category: SMG
-    price: 1800
+    price: 1500
     damage: 6
     headshot: 1.5
     magazine: 26
@@ -212,13 +213,13 @@ weapons:
     suppressed: false
     range-preset: FAR
     hit-shape: RAY
-    scope: NONE
+    scope: FAKE
 
   furnance:
     name: "Furnance"
     description: "使用三连发模式的步枪"
     category: RIFLE
-    price: 2800
+    price: 2300
     damage: 16
     headshot: 2.0
     magazine: 24
@@ -301,6 +302,7 @@ weapons:
     damage: 14            # 用户裁定：14 伤、FAR 衰减
     headshot: 1.5
     magazine: 200
+    ghost-total-ammo: 200   # 幽灵：只有这 200 发，没有备弹（2026-12-12 用户裁定）
     reload: 24
     reload-mode: MAGAZINE
     move-speed: 0.5
@@ -336,7 +338,7 @@ weapons:
     name: "BridgeKeeper"
     description: "威力强大的精确射手步枪"
     category: SNIPER
-    price: 4500
+    price: 3900
     damage: 20
     headshot: 2.0
     magazine: 12
@@ -373,7 +375,7 @@ weapons:
   fortune:
     name: "Fortune"
     description: "威力巨大的双管猎枪，赌徒的不二之选"
-    category: SNIPER
+    category: SHOTGUN
     price: 2000
     damage: 20
     headshot: 1.5
@@ -395,7 +397,7 @@ weapons:
     category: SNIPER
     price: 4200
     damage: 40
-    headshot: 1.0
+    headshot: 2.0   # 2026-12-13 用户裁定：A-Wither 爆头 2.0
     magazine: 5
     reload: 24
     reload-mode: MAGAZINE
@@ -414,7 +416,7 @@ weapons:
     description: "威力巨大的泵动式霰弹枪，装填比较麻烦"
     category: SHOTGUN
     price: 1200
-    damage: 28            # 2026-12-11 用户裁定：M1014 伤害 28
+    damage: 32            # 2026-12-12 用户裁定：两把霰弹统一 32
     headshot: 1.0
     magazine: 8
     reload: 8              # 逐发装填：按一次 F 花 8 tick 装 1 发
@@ -434,8 +436,8 @@ weapons:
     name: "Evoker-8"
     description: "使用弹匣的连发霰弹枪，破坏力惊人"
     category: SHOTGUN
-    price: 1800
-    damage: 20            # 2026-12-11 用户裁定：Evoker 伤害 20
+    price: 3100
+    damage: 32            # 2026-12-12 用户裁定：两把霰弹统一 32
     headshot: 1.0
     magazine: 30
     reload: 20

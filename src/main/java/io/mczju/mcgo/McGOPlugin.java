@@ -81,6 +81,7 @@ public final class McGOPlugin extends JavaPlugin {
     private RoomBindingService roomBindings;
     private io.mczju.mcgo.game.supply.SupplyService supplyService;
     private io.mczju.mcgo.game.ghost.GhostService ghostService;
+    private io.mczju.mcgo.game.bio.ZombieSkillService zombieSkillService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -132,6 +133,7 @@ public final class McGOPlugin extends JavaPlugin {
             this.supplyService.start();
             this.ghostService = new io.mczju.mcgo.game.ghost.GhostService(this);
             getServer().getPluginManager().registerEvents(ghostService, this);
+            this.zombieSkillService = new io.mczju.mcgo.game.bio.ZombieSkillService(this);
             getServer().getPluginManager().registerEvents(new ChatService(this), this);
         getServer().getPluginManager().registerEvents(new io.mczju.mcgo.ui.GameIconListener(), this);
             getServer().getPluginManager().registerEvents(weaponService, this);
@@ -203,6 +205,9 @@ public final class McGOPlugin extends JavaPlugin {
             }
             if (ghostService != null) {
                 ghostService.shutdown();
+            }
+            if (zombieSkillService != null) {
+                zombieSkillService.shutdown();
             }
         } catch (Throwable t) {
             getLogger().warning("关服清理 McGO 实体失败：" + t);
@@ -774,6 +779,10 @@ public final class McGOPlugin extends JavaPlugin {
 
     public io.mczju.mcgo.game.ghost.GhostService ghost() {
         return ghostService;
+    }
+
+    public io.mczju.mcgo.game.bio.ZombieSkillService zombieSkills() {
+        return zombieSkillService;
     }
 
     /** /mcgoop supply test [room]：手动刷一批补给，用来验点位与拾取。 */

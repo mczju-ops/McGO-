@@ -19,4 +19,20 @@ class FriendlyFireRulesTest {
         assertFalse(FriendlyFireRules.damageAllowed(false, true));
         assertTrue(FriendlyFireRules.damageAllowed(false, false));
     }
+
+    @Test
+    void 生化人类之间互不伤害() {
+        assertFalse(FriendlyFireRules.bioDamageAllowed(false, false));
+    }
+
+    @Test
+    void 生化人类与僵尸互相可以伤害() {
+        assertTrue(FriendlyFireRules.bioDamageAllowed(false, true));
+        assertTrue(FriendlyFireRules.bioDamageAllowed(true, false));
+    }
+
+    @Test
+    void 生化石尸之间目前仍可伤害() {
+        assertTrue(FriendlyFireRules.bioDamageAllowed(true, true));
+    }
 }

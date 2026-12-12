@@ -1,8 +1,8 @@
 package io.mczju.mcgo.game;
 
 import com.github.mczjuops.mczjugamecore.game.AbstractGame;
+import com.github.mczjuops.mczjugamecore.game.AutoReconnect;
 import com.github.mczjuops.mczjugamecore.game.GameMeta;
-import com.github.mczjuops.mczjugamecore.game.MidGameJoinable;
 import com.github.mczjuops.mczjugamecore.game.strategy.wait.GameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.github.mczjuops.mczjugamecore.player.strategy.AbstractPlayerDeathStrategy;
@@ -19,7 +19,7 @@ import java.util.List;
  * <p>构造器由 MGC 反射调用，里面不要碰配置/世界；重活放 {@code onGameInit}/{@code onGameStart}。
  * 结束/中止必须由 {@code GameManager.endGame/abortGame} 触发，不能只调本类的方法。
  */
-public final class McGOGame extends AbstractGame implements MidGameJoinable {
+public final class McGOGame extends AbstractGame implements AutoReconnect {
 
     public static final String ID = "mcgo";
 
@@ -140,10 +140,10 @@ public final class McGOGame extends AbstractGame implements MidGameJoinable {
 
     @Override
     public boolean onPlayerMidJoin(PlayerExt player) {
-        // 中途加入不走 wait strategy，容量得在这里再挡一次（爆破/幽灵 10 人）。
+        // 中途加入不走 wait strategy，容量得在这里再挡一次（按模式 maxPlayers，目前全为 20）。
         if (getGameRoom() instanceof McGORoom room) {
             Mode mode = Mode.fromRoomValueOrDefault(room.mode, Mode.TDM);
-            if (getPlayers().size() >= mode.maxPlayers()) {
+            if (getPlayers().size() > mode.maxPlayers()) {
                 player.player().sendMessage(net.kyori.adventure.text.Component.text(
                         "该房间为 " + mode.displayName() + "（" + mode.maxPlayers() + " 人），已满",
                         net.kyori.adventure.text.format.NamedTextColor.RED));

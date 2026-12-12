@@ -86,7 +86,8 @@ public final class WeaponCatalog {
                     w.getString("scope", "NONE"),
                     w.getInt("burst-count", 0),
                     w.getInt("burst-cooldown", 0),
-                    w.getString("description", "")
+                    w.getString("description", ""),
+                    w.getInt("ghost-total-ammo", 0)
             );
             if (spec.damage() <= 0) {
                 throw new IllegalStateException("武器 " + id + " 的 damage 必须 > 0");

@@ -14,6 +14,14 @@ import java.util.List;
  */
 public final class McGOPlayerData extends JsonPlayerData {
 
+    /** 默认解锁的四个生化角色：狂暴 / 闪光 / 烟雾 / 剧毒。 */
+    private static final List<String> DEFAULT_ZOMBIE_SKILLS =
+            List.of("berserk", "flash", "smoke", "poison");
+    /** 当前版本全部角色 id；用于校验档案里的 selected 是否合法。 */
+    private static final List<String> KNOWN_ZOMBIE_SKILLS =
+            List.of("berserk", "grenade", "flash", "smoke", "poison",
+                    "disguise", "leap", "regen", "harden");
+
     public long goCoins;
 
     /** 最后一次已知游戏名，用于排行榜显示；离线也能显示。 */
@@ -36,6 +44,13 @@ public final class McGOPlayerData extends JsonPlayerData {
     public List<String> ownedTrails = new ArrayList<>();
     public List<String> ownedHitEffects = new ArrayList<>();
     public List<String> ownedKnives = new ArrayList<>();
+
+    /** 已解锁的生化角色/技能 id。默认四项由 ensureDefaults 补齐。 */
+    public List<String> unlockedZombieSkills = new ArrayList<>();
+    /** 当前选中的生化角色/技能 id。 */
+    public String selectedZombieSkill = "berserk";
+    /** 技术标记：生化对局状态未还原（崩溃/关服兜底）。 */
+    public boolean bioStateDirty = false;
 
     public String equippedTrail = "default";
     public String equippedHitEffect = "default";
@@ -82,6 +97,21 @@ public final class McGOPlayerData extends JsonPlayerData {
             ownedKnives = new ArrayList<>();
             changed = true;
         }
+        if (unlockedZombieSkills == null) {
+            unlockedZombieSkills = new ArrayList<>();
+            changed = true;
+        }
+        for (String skill : DEFAULT_ZOMBIE_SKILLS) {
+            if (!unlockedZombieSkills.contains(skill)) {
+                unlockedZombieSkills.add(skill);
+                changed = true;
+            }
+        }
+        if (selectedZombieSkill == null || !KNOWN_ZOMBIE_SKILLS.contains(selectedZombieSkill)
+                || !unlockedZombieSkills.contains(selectedZombieSkill)) {
+            selectedZombieSkill = "berserk";
+            changed = true;
+        }
         if (equippedTrail == null || equippedTrail.isBlank()) {
             equippedTrail = "default";
             changed = true;
@@ -104,6 +134,11 @@ public final class McGOPlayerData extends JsonPlayerData {
                 goCoins = 5000;
             }
             dataVersion = 2;
+            changed = true;
+        }
+        if (dataVersion < 3) {
+            // 1.2 生化角色：补默认四项 + 合法 selected 已在上面处理。
+            dataVersion = 3;
             changed = true;
         }
         if (changed) {

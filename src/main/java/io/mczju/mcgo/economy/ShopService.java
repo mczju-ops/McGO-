@@ -1,9 +1,11 @@
 package io.mczju.mcgo.economy;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.bio.ZombieSkill;
 import io.mczju.mcgo.player.McGOPlayerData;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -27,6 +29,24 @@ public final class ShopService {
     private final ShopCatalog catalog;
     private final GoCoinService goCoins;
     private final Map<UUID, BukkitTask> previewTasks = new HashMap<>();
+
+    /**
+     * 所有 DUST 拖尾统一用 0.35 的 scale：细颗粒，且寿命同步缩短。
+     *
+     * <p>26.2 的 {@code DustOptions.size} 同时缩放粒子尺寸与寿命（8~40 tick × size）：
+     * 0.35 ≈ 3~14 tick 消散，比旧版 1.1 更细、更快消散。
+     */
+    private static final float DUST_TRAIL_SIZE = 0.35f;
+    private static final Particle.DustOptions[] RAINBOW_TRAIL_PALETTE = buildRainbowTrailPalette();
+
+    private static Particle.DustOptions[] buildRainbowTrailPalette() {
+        Particle.DustOptions[] palette = new Particle.DustOptions[36];
+        for (int i = 0; i < palette.length; i++) {
+            int rgb = java.awt.Color.HSBtoRGB(i / (float) palette.length, 0.90f, 1.0f);
+            palette[i] = new Particle.DustOptions(Color.fromRGB(rgb & 0xFFFFFF), DUST_TRAIL_SIZE);
+        }
+        return palette;
+    }
 
     public ShopService(McGOPlugin plugin, ShopCatalog catalog, GoCoinService goCoins) {
         this.plugin = plugin;
@@ -69,6 +89,15 @@ public final class ShopService {
                 ? item : catalog.defaultItem(ShopCatalog.Category.KNIFE);
     }
 
+    public ShopCatalog.ShopItem equippedZombie(McGOPlayerData data) {
+        if (data == null) {
+            return catalog.defaultItem(ShopCatalog.Category.ZOMBIE);
+        }
+        ShopCatalog.ShopItem item = catalog.item(data.selectedZombieSkill);
+        return item != null && item.category() == ShopCatalog.Category.ZOMBIE
+                ? item : catalog.defaultItem(ShopCatalog.Category.ZOMBIE);
+    }
+
     public boolean owns(McGOPlayerData data, ShopCatalog.ShopItem item) {
         if (data == null || item == null) {
             return false;
@@ -80,6 +109,12 @@ public final class ShopService {
             case TRAIL -> data.ownedTrails.contains(item.id());
             case HIT -> data.ownedHitEffects.contains(item.id());
             case KNIFE -> data.ownedKnives.contains(item.id());
+            case ZOMBIE -> {
+                ZombieSkill skill = ZombieSkill.byId(item.id());
+                yield skill != null && (skill.defaultUnlocked()
+                        || (data.unlockedZombieSkills != null
+                        && data.unlockedZombieSkills.contains(item.id())));
+            }
         };
     }
 
@@ -101,6 +136,14 @@ public final class ShopService {
             case TRAIL -> data.ownedTrails.add(item.id());
             case HIT -> data.ownedHitEffects.add(item.id());
             case KNIFE -> data.ownedKnives.add(item.id());
+            case ZOMBIE -> {
+                if (data.unlockedZombieSkills == null) {
+                    data.unlockedZombieSkills = new java.util.ArrayList<>();
+                }
+                if (!data.unlockedZombieSkills.contains(item.id())) {
+                    data.unlockedZombieSkills.add(item.id());
+                }
+            }
         }
         equip(player, item);
         goCoins.save(player.getUniqueId());
@@ -120,6 +163,7 @@ public final class ShopService {
             case TRAIL -> data.equippedTrail = item.id();
             case HIT -> data.equippedHitEffect = item.id();
             case KNIFE -> data.equippedKnife = item.id();
+            case ZOMBIE -> data.selectedZombieSkill = item.id();
         }
         data.touch();
         goCoins.save(player.getUniqueId());
@@ -160,6 +204,10 @@ public final class ShopService {
                     }
                     case KNIFE -> player.spawnParticle(Particle.WITCH,
                             center, 8, 0.6, 0.8, 0.6, 0.5);
+                    case ZOMBIE -> {
+                        cancelPreview(player.getUniqueId());
+                        player.sendMessage(Component.text(item.description(), NamedTextColor.GRAY));
+                    }
                 }
             }
         }, 0L, 5L);
@@ -177,13 +225,19 @@ public final class ShopService {
         if (item == null || viewer == null) {
             return;
         }
+        if ("trail_rainbow".equals(item.id())) {
+            // 传说「虹彩」：按步进换色，并用 tick 让同一条弹道的颜色微微流动。
+            int index = Math.floorMod(step + Bukkit.getCurrentTick() / 2, RAINBOW_TRAIL_PALETTE.length);
+            viewer.spawnParticle(Particle.DUST, point, 1, 0, 0, 0, 0, RAINBOW_TRAIL_PALETTE[index]);
+            return;
+        }
         boolean second = item.particle2() != null && step % 2 == 1;
         String raw = second ? item.particle2() : item.particle();
         String color = second ? item.color2() : item.color();
         Particle particle = particle(raw, Particle.CRIT);
         if (particle == Particle.DUST) {
             viewer.spawnParticle(particle, point, 1, 0, 0, 0, 0,
-                    new Particle.DustOptions(color(color), 1.1f));
+                    new Particle.DustOptions(color(color), DUST_TRAIL_SIZE));
         } else {
             viewer.spawnParticle(particle, point, 1, 0, 0, 0, 0);
         }
@@ -270,6 +324,9 @@ public final class ShopService {
         if (item.category() == ShopCatalog.Category.HIT) {
             return new ItemStack(hitIcon(item));
         }
+        if (item.category() == ShopCatalog.Category.ZOMBIE) {
+            return new ItemStack(ZombieSkill.byIdOrDefault(item.id()).icon());
+        }
         return new ItemStack(trailIcon(item));
     }
 
@@ -281,6 +338,7 @@ public final class ShopService {
         }
         return switch (id) {
             case "trail_default" -> Material.ARROW;
+            case "trail_rainbow" -> Material.FIREWORK_STAR;
             case "trail_crystal" -> Material.AMETHYST_SHARD;
             case "trail_yellow_purple", "trail_yellowgreen_white", "trail_red_yellow",
                     "trail_gray_white", "trail_pink_lightblue", "trail_red_green" ->

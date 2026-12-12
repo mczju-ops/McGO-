@@ -25,7 +25,8 @@ public final class ShopMenu {
     private static final ShopCatalog.Category[] TABS = {
             ShopCatalog.Category.TRAIL,
             ShopCatalog.Category.HIT,
-            ShopCatalog.Category.KNIFE
+            ShopCatalog.Category.KNIFE,
+            ShopCatalog.Category.ZOMBIE
     };
 
     private ShopMenu() {
@@ -93,7 +94,8 @@ public final class ShopMenu {
             if (equipped) {
                 lore.add(m.text("shop.status.equipped"));
             } else if (owned) {
-                lore.add(m.text("shop.status.owned"));
+                lore.add(m.text(item.category() == ShopCatalog.Category.ZOMBIE
+                        ? "shop.status.select" : "shop.status.owned"));
             } else if (insufficient) {
                 lore.add(m.text("shop.status.no-coins",
                         "missing", String.valueOf(item.price() - balance)));
@@ -146,6 +148,7 @@ public final class ShopMenu {
                     case TRAIL -> shop.equippedTrail(data);
                     case HIT -> shop.equippedHit(data);
                     case KNIFE -> shop.equippedKnife(data);
+                    case ZOMBIE -> shop.equippedZombie(data);
                 };
                 shop.preview(player, item);
                 player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.4f);
@@ -253,16 +256,21 @@ public final class ShopMenu {
             case TRAIL -> shop.equippedTrail(data);
             case HIT -> shop.equippedHit(data);
             case KNIFE -> shop.equippedKnife(data);
+            case ZOMBIE -> shop.equippedZombie(data);
         };
         shop.preview(player, item);
     }
 
     private static boolean isEquipped(McGOPlayerData data, ShopCatalog.ShopItem item) {
+        if (item.category() == ShopCatalog.Category.ZOMBIE) {
+            return item.id().equals(data.selectedZombieSkill);
+        }
         if (item.tier() == ShopCatalog.Tier.DEFAULT) {
             String equipped = switch (item.category()) {
                 case TRAIL -> data.equippedTrail;
                 case HIT -> data.equippedHitEffect;
                 case KNIFE -> data.equippedKnife;
+                case ZOMBIE -> data.selectedZombieSkill;
             };
             return equipped == null || equipped.isBlank() || "default".equals(equipped)
                     || item.id().equals(equipped);
@@ -271,6 +279,7 @@ public final class ShopMenu {
             case TRAIL -> item.id().equals(data.equippedTrail);
             case HIT -> item.id().equals(data.equippedHitEffect);
             case KNIFE -> item.id().equals(data.equippedKnife);
+            case ZOMBIE -> item.id().equals(data.selectedZombieSkill);
         };
     }
 
@@ -279,6 +288,7 @@ public final class ShopMenu {
             case TRAIL -> "shop.tab.trail";
             case HIT -> "shop.tab.hit";
             case KNIFE -> "shop.tab.knife";
+            case ZOMBIE -> "shop.tab.zombie";
         };
     }
 

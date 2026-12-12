@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,6 +34,13 @@ class ShopDataTest {
             }
             if ("KNIFE".equals(category)) {
                 assertNotNull(item.getString("material"), "商品 " + id + " 缺 material");
+            }
+            if ("ZOMBIE".equals(category)) {
+                String name = item.getString("name");
+                String description = item.getString("description");
+                assertFalse(name.contains("·"), "生化角色商品名不应带技能名：" + name);
+                assertFalse(description.startsWith("右键："), "生化角色描述不应以“右键：”开头");
+                assertTrue(description.contains("："), "生化角色描述应以技能名开头：" + description);
             }
         }
     }

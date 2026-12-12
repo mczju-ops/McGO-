@@ -37,6 +37,8 @@ public final class GhostKit {
         clearMatchItems(plugin, player);
         if (plugin.weaponService() != null && plugin.weapons() != null) {
             plugin.weaponService().items().giveDefaultLoadout(player, plugin.weapons());
+            // 幽灵：Block-19 也走总弹量上限（2 个弹匣 = 32 发）。
+            plugin.weaponService().items().applyGhostAmmoReserve(player, plugin.weapons());
         }
         if (plugin.armorService() != null) {
             var team = session.teamOf(player.getUniqueId());

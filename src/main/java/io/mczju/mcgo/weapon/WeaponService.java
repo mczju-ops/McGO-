@@ -208,6 +208,55 @@ public final class WeaponService implements Listener {
         }
     }
 
+    /** 6 号位电击枪：3 格 hitscan，32 伤害，不判爆头，5 秒物品冷却。 */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onTaserInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND
+                || (event.getAction() != Action.RIGHT_CLICK_AIR
+                && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
+            return;
+        }
+        if (!items.isTaser(event.getItem())) {
+            return;
+        }
+        Player player = event.getPlayer();
+        MatchSession session = sessionOf(player);
+        if (session == null || session.phase() != MatchPhase.LIVE) {
+            return;
+        }
+        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+        if (player.getCooldown(Material.LIGHTNING_ROD) > 0) {
+            player.sendActionBar(Component.text("电击枪冷却中", NamedTextColor.RED));
+            return;
+        }
+        player.setCooldown(Material.LIGHTNING_ROD, 100);
+
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        RayTraceResult entityHit = player.getWorld().rayTraceEntities(
+                eye, direction, 3.0, 0.35,
+                entity -> entity instanceof Player target
+                        && !target.getUniqueId().equals(player.getUniqueId())
+                        && session.isCombatReady(target.getUniqueId())
+                        && session.damageAllowedBetween(player.getUniqueId(), target.getUniqueId()));
+        RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
+                eye, direction, 3.0, FluidCollisionMode.NEVER, true);
+        if (entityHit == null || entityHit.getHitEntity() == null
+                || (blockHit != null && blockHit.getHitPosition().distance(eye.toVector())
+                < entityHit.getHitPosition().distance(eye.toVector()))) {
+            player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_THROW, 0.4f, 1.8f);
+            return;
+        }
+        LivingEntity target = (LivingEntity) entityHit.getHitEntity();
+        applyDamage(target, 32.0, player.getUniqueId(), DamageKind.GUN);
+        session.markWeapon(target.getUniqueId(), "电击枪");
+        session.markDamaged(target.getUniqueId());
+        target.getWorld().spawnParticle(Particle.ELECTRIC_SPARK,
+                target.getLocation().add(0, 1.0, 0), 20, 0.25, 0.4, 0.25, 0.05);
+        player.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.35f, 1.8f);
+    }
+
     @EventHandler
     public void onStopUsing(PlayerStopUsingItemEvent event) {
         Player player = event.getPlayer();
@@ -477,8 +526,18 @@ public final class WeaponService implements Listener {
         }
         // 不要 setItemInMainHand：ItemStack 是背包镜像，原地改 meta 即可；
         // 每发刷新物品会清掉客户端的 using 状态，射速被锁到 ~4 发/秒（ACP 同样不刷新）。
-        player.sendActionBar(message(ammo - 1 <= 2 ? "weapon.actionbar.ammo-low" : "weapon.actionbar.ammo",
-                "ammo", String.valueOf(ammo - 1), "magazine", String.valueOf(spec.magazine())));
+        int left = ammo - 1;
+        Integer reserve = items.reserve(stack);
+        if (reserve != null) {
+            player.sendActionBar(message(left <= 2
+                            ? "weapon.actionbar.ammo-low-reserve" : "weapon.actionbar.ammo-reserve",
+                    "ammo", String.valueOf(left), "magazine", String.valueOf(spec.magazine()),
+                    "reserve", String.valueOf(reserve)));
+        } else {
+            player.sendActionBar(message(left <= 2
+                            ? "weapon.actionbar.ammo-low" : "weapon.actionbar.ammo",
+                    "ammo", String.valueOf(left), "magazine", String.valueOf(spec.magazine())));
+        }
         shoot(player, spec);
         recoil(player, spec);
         applyFireSlowdown(player, spec);
@@ -527,7 +586,16 @@ public final class WeaponService implements Listener {
             return;
         }
         boolean shellByShell = "SHELL".equalsIgnoreCase(spec.reloadMode());
-        int targetAmmo = shellByShell ? Math.min(spec.magazine(), ammo + 1) : spec.magazine();
+        Integer reserve = items.reserve(stack);
+        int load = AmmoReserve.load(spec.magazine(), ammo,
+                reserve == null ? -1 : reserve, shellByShell);
+        if (load <= 0) {
+            // 幽灵模式：备弹打空后不能换弹（其他模式 reserve == null，永远不会走到这里）。
+            player.sendActionBar(message("weapon.actionbar.no-reserve"));
+            return;
+        }
+        int targetAmmo = ammo + load;
+        int reserveAfter = reserve == null ? -1 : reserve - load;
         if (!plugin.isEnabled()) {
             return;
         }
@@ -544,10 +612,19 @@ public final class WeaponService implements Listener {
                 return;
             }
             items.setAmmo(current, targetAmmo);
+            if (reserveAfter >= 0) {
+                items.setReserve(current, reserveAfter);
+            }
             items.updateLore(current, spec, targetAmmo, scoped.contains(uuid));
             player.playSound(player.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 0.6f, 1.0f);
-            player.sendActionBar(message("weapon.actionbar.ammo",
-                    "ammo", String.valueOf(targetAmmo), "magazine", String.valueOf(spec.magazine())));
+            if (reserveAfter >= 0) {
+                player.sendActionBar(message("weapon.actionbar.ammo-reserve",
+                        "ammo", String.valueOf(targetAmmo), "magazine", String.valueOf(spec.magazine()),
+                        "reserve", String.valueOf(reserveAfter)));
+            } else {
+                player.sendActionBar(message("weapon.actionbar.ammo",
+                        "ammo", String.valueOf(targetAmmo), "magazine", String.valueOf(spec.magazine())));
+            }
         }, spec.reloadTicks());
         reloadTasks.put(uuid, task);
     }
@@ -595,12 +672,14 @@ public final class WeaponService implements Listener {
         var inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (items.isWeapon(stack) || items.isKnife(stack) || items.isSlotPlaceholder(stack)) {
+            if (items.isWeapon(stack) || items.isKnife(stack) || items.isSlotPlaceholder(stack)
+                    || items.isUtilitySpyglass(stack) || items.isTaser(stack)) {
                 inventory.setItem(slot, null);
             }
         }
         ItemStack offhand = inventory.getItemInOffHand();
-        if (items.isWeapon(offhand) || items.isKnife(offhand) || items.isSlotPlaceholder(offhand)) {
+        if (items.isWeapon(offhand) || items.isKnife(offhand) || items.isSlotPlaceholder(offhand)
+                || items.isUtilitySpyglass(offhand) || items.isTaser(offhand)) {
             inventory.setItemInOffHand(null);
         }
     }
@@ -642,7 +721,7 @@ public final class WeaponService implements Listener {
      * 0 单点主武器；小 手枪/非 Creeper 步枪；中 Creeper/Quartz/Him-416c；大 其它 SMG/Piggod/Nether。
      */
     private Vector applySpread(Player player, WeaponSpec spec, Vector direction) {
-        double degrees = spreadDegrees(spec) * spreadMultiplier(player);
+        double degrees = spreadDegrees(player, spec) * spreadMultiplier(player);
         if (degrees <= 0.0) {
             return direction;
         }
@@ -677,9 +756,16 @@ public final class WeaponService implements Listener {
         return multiplier;
     }
 
-    private double spreadDegrees(WeaponSpec spec) {
+    private double spreadDegrees(Player player, WeaponSpec spec) {
         String category = spec.category().toUpperCase();
         String id = spec.id();
+        // 假开镜：BridgeKeeper/Fortune/Sculk 未开镜中等散布，开镜后 0。
+        if (spec.isFakeScope()) {
+            if (scoped.contains(player.getUniqueId())) {
+                return 0.0;
+            }
+            return plugin.getConfig().getDouble("combat.spread.medium", 2.10);
+        }
         if (spec.isShotgun() || "SNIPER".equals(category)) {
             return 0.0;
         }
@@ -693,6 +779,17 @@ public final class WeaponService implements Listener {
             return plugin.getConfig().getDouble("combat.spread.small", 1.05);
         }
         return 0.0;
+    }
+
+    /**
+     * 枪械命中判定半径（格）：把实体碰撞箱向外膨胀，不改玩家准星。
+     *
+     * <p>0 = 严格贴合原版碰撞箱（玩家 0.6×1.8）；0.10 时总宽 0.6 + 2×0.10 = 0.8 格；
+     * 0.35 的旧值会膨胀到 1.3 格，擦边也能命中。值来自 {@code combat.hitbox.ray-size}，
+     * 走配置快照，{@code /mcgoop reload} 后即时生效。
+     */
+    private double hitRaySize() {
+        return plugin.config().hitRaySize();
     }
 
     private void shoot(Player player, WeaponSpec spec) {
@@ -716,7 +813,7 @@ public final class WeaponService implements Listener {
         RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
                 eye, direction, range, FluidCollisionMode.NEVER, true);
         RayTraceResult entityHit = player.getWorld().rayTraceEntities(
-                eye, direction, range, 0.35,
+                eye, direction, range, hitRaySize(),
                 entity -> entity instanceof LivingEntity target && canHit(player, target));
 
         double blockDistance = blockHit == null ? Double.MAX_VALUE
@@ -788,7 +885,7 @@ public final class WeaponService implements Listener {
             session.markWeapon(target.getUniqueId(), spec.name());
             session.markDamaged(target.getUniqueId());
             damageService.apply(target, damage, player.getUniqueId());
-            shotgunKnockback(player, target);
+            shotgunKnockback(session, player, target);
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
         }
@@ -808,7 +905,7 @@ public final class WeaponService implements Listener {
             }
             double damage = CombatMath.damage(spec.damage(), falloff(spec, distance), 1.0, false);
             damageService.apply(monster, damage, player.getUniqueId());
-            shotgunKnockback(player, monster);
+            shotgunKnockback(session, player, monster);
             hitParticles(session, player, monster, false, true);
             hitSound(session, monster, false);
         }
@@ -820,7 +917,15 @@ public final class WeaponService implements Listener {
      * <p>必须在 {@code damageService.apply()} **之后**调：那里会在 finally 里把速度还原成受伤前的值
      * （枪械默认无击退），提前设会被冲掉。
      */
-    private void shotgunKnockback(Player shooter, LivingEntity target) {
+    private void shotgunKnockback(MatchSession session, Player shooter, LivingEntity target) {
+        // 硬化（钙化幽灵）期间无法被击退：霰弹是手写 setVelocity，不会触发 EntityKnockbackEvent，
+        // 必须在这条入口单独拦。只对「本局僵尸 + 硬化窗口」生效，不影响其它目标。
+        if (target instanceof Player player
+                && session != null && session.isBio() && session.isZombie(player.getUniqueId())
+                && plugin.zombieSkills() != null
+                && plugin.zombieSkills().isHardenActive(player.getUniqueId())) {
+            return;
+        }
         Vector push = target.getLocation().toVector().subtract(shooter.getLocation().toVector());
         if (push.lengthSquared() < 0.01) {
             push = shooter.getEyeLocation().getDirection().clone();
@@ -861,8 +966,8 @@ public final class WeaponService implements Listener {
             return false;
         }
         if (session.isBio()) {
-            // 生化：人类/僵尸不是队伍关系，队伍系统里的残留分组不应该拦住伤害。
-            return true;
+            // 生化：人类之间互不伤害；人↔尸照常，且不再被队伍残留分组拦住。
+            return session.bioAllowsDamage(attacker.getUniqueId(), target.getUniqueId());
         }
         if (session.isDefuse()) {
             // 爆破/幽灵：队伍面板可以关友伤；关闭后同队互不伤害。
@@ -903,7 +1008,7 @@ public final class WeaponService implements Listener {
         RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
                 eye, direction, range, FluidCollisionMode.NEVER, true);
         RayTraceResult entityHit = player.getWorld().rayTraceEntities(
-                eye, direction, range, 0.35,
+                eye, direction, range, hitRaySize(),
                 entity -> entity instanceof LivingEntity living
                         && !(living instanceof Player) && !living.isDead());
         double blockDistance = blockHit == null ? Double.MAX_VALUE
@@ -936,8 +1041,12 @@ public final class WeaponService implements Listener {
         if (shop != null) {
             McGOPlayerData data = shop.data(player);
             ShopCatalog.ShopItem trail = shop.equippedTrail(data);
+            // 默认白色细尘需要更密的点才像一条线；购买的拖尾保持原间距。
+            double spacing = trail != null
+                    && ("trail_default".equals(trail.id()) || "trail_rainbow".equals(trail.id()))
+                    ? 0.6 : 1.0;
             int index = 0;
-            for (double step = 1.0; step < visualDistance; step += 1.0) {
+            for (double step = 1.0; step < visualDistance; step += spacing) {
                 Location point = eye.clone().add(direction.clone().multiply(step));
                 if (trail != null) {
                     shop.spawnTrail(player, trail, point, index++);
@@ -981,8 +1090,11 @@ public final class WeaponService implements Listener {
                 .add(0, -0.18, 0);
         java.util.List<Player> viewers = sessionPlayers(session);
         int stepIndex = 0;
-        // 弹道粒子间距：不死鸟更密，其他弹道从 2 格拉近到 1 格。
-        double spacing = trail != null && "trail_ash".equals(trail.id()) ? 0.6 : 1.0;
+        // 弹道粒子间距：不死鸟/默认白色细尘/传说虹彩更密（细线感），其他拖尾 1 格。
+        double spacing = trail != null
+                && ("trail_ash".equals(trail.id())
+                || "trail_default".equals(trail.id())
+                || "trail_rainbow".equals(trail.id())) ? 0.6 : 1.0;
         for (double step = 1.0; step < distance; step += spacing) {
             Location point = start.clone().add(direction.clone().multiply(step));
             for (Player viewer : viewers) {

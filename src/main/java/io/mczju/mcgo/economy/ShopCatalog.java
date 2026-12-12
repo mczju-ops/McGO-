@@ -21,7 +21,7 @@ import java.util.Map;
 public final class ShopCatalog {
 
     public enum Category {
-        TRAIL, HIT, KNIFE
+        TRAIL, HIT, KNIFE, ZOMBIE
     }
 
     public enum Tier {
@@ -76,6 +76,7 @@ public final class ShopCatalog {
             if ((category == Category.TRAIL || category == Category.HIT) && particle == null) {
                 throw new IllegalStateException("商品 " + id + " 缺少 particle");
             }
+            // ZOMBIE 的行为/图标在 ZombieSkill 枚举里，不需要 particle/material。
             if (category == Category.KNIFE && material == null) {
                 throw new IllegalStateException("商品 " + id + " 缺少 material");
             }

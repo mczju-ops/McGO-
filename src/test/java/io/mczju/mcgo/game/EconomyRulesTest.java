@@ -35,4 +35,13 @@ class EconomyRulesTest {
         assertEquals(12000, EconomyRules.add(11000, 5000));
         assertEquals(1000, EconomyRules.add(1000, 0));
     }
+
+    @Test
+    void comebackTriggersEveryThreeLosses() {
+        assertEquals(3000, EconomyRules.COME_BACK_REWARD);
+        assertEquals(false, EconomyRules.shouldComeback(2));
+        assertEquals(true, EconomyRules.shouldComeback(3));
+        assertEquals(false, EconomyRules.shouldComeback(4));
+        assertEquals(true, EconomyRules.shouldComeback(6));
+    }
 }

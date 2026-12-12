@@ -27,16 +27,19 @@ import java.util.UUID;
 
 /**
  * 队伍面板：54 格（6 行），容纳每队 10 人。
- * 0/8 列与居中 4 列在队伍区铺占位玻璃；整界面只有 0（离开）和 8（返回）一组出口。
+ * 第 0 行是出口/操作；第 1~3 行左右各 3×3 给红/蓝，第 4 行两端各补 1 格（凑满每队 10）；
+ * 底部 12 格留给未分队。整界面只有 0（离开）和 8（返回）一组出口。
  */
 public final class TeamMenu {
 
-    /** 队伍模式的成员格：红队 cols1-3、蓝队 cols5-7、未分队 rows3-4 cols1-7。 */
-    private static final int[] RED_SLOTS = {10, 11, 12, 19, 20, 21};
-    private static final int[] BLUE_SLOTS = {14, 15, 16, 23, 24, 25};
+    /** 队伍模式的成员格：红队 rows1-3 cols1-3 + row4 col1，共 10 格。 */
+    private static final int[] RED_SLOTS = {10, 11, 12, 19, 20, 21, 28, 29, 30, 37};
+    /** 蓝队与红队镜像：rows1-3 cols5-7 + row4 col7，共 10 格。 */
+    private static final int[] BLUE_SLOTS = {14, 15, 16, 23, 24, 25, 32, 33, 34, 43};
+    /** 未分队：row4 cols2-6 + row5 cols1-7，共 12 格。 */
     private static final int[] NO_TEAM_SLOTS = {
-            28, 29, 30, 31, 32, 33, 34,
-            37, 38, 39, 40, 41, 42, 43
+            38, 39, 40, 41, 42,
+            46, 47, 48, 49, 50, 51, 52
     };
     /** 无队伍模式（FFA 等）：rows1-2 cols1-7 + rows3-4 cols1-7，全部成员。 */
     private static final int[] FREE_SLOTS = {

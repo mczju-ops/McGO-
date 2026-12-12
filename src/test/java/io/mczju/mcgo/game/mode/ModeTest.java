@@ -58,9 +58,14 @@ class ModeTest {
     @Test
     void 人数上限与队伍语义() {
         assertEquals(20, Mode.FFA.maxPlayers());
-        assertEquals(10, Mode.DEFUSE.maxPlayers());
-        assertEquals(5, Mode.DEFUSE.maxPlayersPerTeam());
+        assertEquals(20, Mode.TDM.maxPlayers());
+        assertEquals(10, Mode.TDM.maxPlayersPerTeam());
+        // 2026-12-12：爆破/幽灵取消 10 人限制，恢复到 20 人 / 每队 10。
+        assertEquals(20, Mode.DEFUSE.maxPlayers());
+        assertEquals(10, Mode.DEFUSE.maxPlayersPerTeam());
         assertEquals(20, Mode.BIOCHEM.maxPlayers());
+        assertEquals(20, Mode.GHOST.maxPlayers());
+        assertEquals(10, Mode.GHOST.maxPlayersPerTeam());
         assertFalse(Mode.BIOCHEM.teamBased());
         assertTrue(Mode.TDM.teamBased());
     }

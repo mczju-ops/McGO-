@@ -12,6 +12,8 @@ public final class GoCoinRules {
     public static final long MATCH_COMPLETE = 500;
     public static final long MATCH_WIN_BONUS = 500;
     public static final long FFA_PER_3_MINUTES = 100;
+    /** 生化每完成一局固定奖励（不叠加胜利、不吃 0 击杀拦截）。 */
+    public static final long BIO_MATCH_COMPLETE = 1000;
     public static final int ZERO_KILL_STREAK_LIMIT = 3;
     public static final long SETTLE_COOLDOWN_MILLIS = 60_000L;
 

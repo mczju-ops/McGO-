@@ -19,14 +19,14 @@ public enum Mode {
     /** 团队死斗：红蓝两队、10 分钟、全武器免费。 */
     TDM("团队死斗", true, BuyPolicy.FREE, 20, 10),
 
-    /** 爆破：红蓝两队、5v5、回合制、局内经济。 */
-    DEFUSE("爆破", true, BuyPolicy.ROUND_ECONOMY, 10, 5),
+    /** 爆破：红蓝两队、10v10、回合制、局内经济。 */
+    DEFUSE("爆破", true, BuyPolicy.ROUND_ECONOMY, 20, 10),
 
     /** 生化：人类 / 僵尸两阵营（不是红蓝队）、回合制、每回合固定预算。 */
     BIOCHEM("生化", false, BuyPolicy.BUDGET, 20, 0),
 
-    /** 幽灵：红蓝两队、5v5、无购买、进攻方隐身只有刀。 */
-    GHOST("幽灵", true, BuyPolicy.NONE, 10, 5);
+    /** 幽灵：红蓝两队、10v10、无购买、进攻方隐身只有刀。 */
+    GHOST("幽灵", true, BuyPolicy.NONE, 20, 10);
 
     /** 购买口径。 */
     public enum BuyPolicy {

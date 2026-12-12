@@ -22,7 +22,7 @@ import java.util.List;
 /** 爆破购买界面：54 格，PREP 限时，左键买/右键退同名，同栏位禁止重复。 */
 public final class BuyMenu {
 
-    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG", "EQUIPMENT", "GRENADE"};
+    private static final String[] CATEGORIES = {"PISTOL", "SMG", "RIFLE", "SHOTGUN", "SNIPER", "LMG", "EQUIPMENT"};
 
     private BuyMenu() {
     }
@@ -79,13 +79,19 @@ public final class BuyMenu {
             inventory.setItem(11, GuiItems.item(Material.DIAMOND_CHESTPLATE, "防弹衣 II", NamedTextColor.WHITE,
                     priceLine(session, player, 1200), "吸收 III（+12）",
                     armor2 ? "已拥有（右键退款）" : "左键购买"));
-            slot = 12;
-        } else if (selected.equals("GRENADE")) {
-            offerGrenade(inventory, holder, plugin, 9, io.mczju.mcgo.game.GrenadeService.Type.HE);
-            offerGrenade(inventory, holder, plugin, 10, io.mczju.mcgo.game.GrenadeService.Type.FLASH);
-            offerGrenade(inventory, holder, plugin, 11, io.mczju.mcgo.game.GrenadeService.Type.SMOKE);
-            offerGrenade(inventory, holder, plugin, 12, io.mczju.mcgo.game.GrenadeService.Type.GAS);
-            slot = 13;
+            ItemStack taser = player.getInventory().getItem(4);
+            boolean hasTaser = items.isTaser(taser);
+            holder.offers().put(12, "taser");
+            inventory.setItem(12, GuiItems.item(Material.LIGHTNING_ROD, "电击枪", NamedTextColor.AQUA,
+                    priceLine(session, player, 100),
+                    "击晕靠近的敌人",
+                    hasTaser ? "已拥有" : "左键购买"));
+            // 投掷物并入「道具」页：4 个装备 + 4 种投掷物一字排开。
+            offerGrenade(inventory, holder, plugin, 13, io.mczju.mcgo.game.GrenadeService.Type.HE);
+            offerGrenade(inventory, holder, plugin, 14, io.mczju.mcgo.game.GrenadeService.Type.FLASH);
+            offerGrenade(inventory, holder, plugin, 15, io.mczju.mcgo.game.GrenadeService.Type.SMOKE);
+            offerGrenade(inventory, holder, plugin, 16, io.mczju.mcgo.game.GrenadeService.Type.GAS);
+            slot = 17;
         }
         for (WeaponSpec spec : catalog.weaponsByPrice(selected)) {
             if (slot > 44) {
@@ -154,6 +160,10 @@ public final class BuyMenu {
             handleKit(player, game, session, plugin, rightClick);
             return;
         }
+        if (id.equals("taser")) {
+            handleTaser(player, game, session, plugin, rightClick);
+            return;
+        }
         if (id.startsWith("grenade_")) {
             handleGrenade(player, game, session, plugin, id.substring("grenade_".length()), rightClick);
             return;
@@ -207,6 +217,46 @@ public final class BuyMenu {
         open(player, game, spec.category());
     }
 
+    /** 电击枪：4 号槽，100 金币；与拆弹器/炸弹互斥。 */
+    private static void handleTaser(Player player, McGOGame game, MatchSession session,
+                                    McGOPlugin plugin, boolean rightClick) {
+        ItemFactory items = plugin.weaponService().items();
+        ItemStack slot4 = player.getInventory().getItem(4);
+        boolean owned = items.isTaser(slot4);
+        if (rightClick) {
+            if (!owned) {
+                player.sendMessage(Component.text("你还没有电击枪。", NamedTextColor.RED));
+                return;
+            }
+            player.getInventory().setItem(4, items.slotPlaceholder(4));
+            session.addMoney(player.getUniqueId(), 100);
+            player.sendMessage(Component.text("已退款电击枪，返还 100 金币。", NamedTextColor.GREEN));
+            open(player, game, "EQUIPMENT");
+            return;
+        }
+        if (owned) {
+            player.sendMessage(Component.text("已拥有电击枪，右键可退款。", NamedTextColor.YELLOW));
+            return;
+        }
+        if (session.hasKit(player.getUniqueId())) {
+            player.sendMessage(Component.text("4 号槽已有拆弹器，电击枪与拆弹器不能同时拥有。",
+                    NamedTextColor.RED));
+            return;
+        }
+        if (plugin.bombService() != null && plugin.bombService().isBomb(slot4)) {
+            player.sendMessage(Component.text("4 号槽正带着炸弹，不能购买电击枪。", NamedTextColor.RED));
+            return;
+        }
+        if (!session.spend(player.getUniqueId(), 100)) {
+            player.sendMessage(Component.text("金币不足。", NamedTextColor.RED));
+            return;
+        }
+        player.getInventory().setItem(4, items.taser());
+        player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.6f, 1.8f);
+        player.sendMessage(Component.text("已购买电击枪（4 号槽，5 秒冷却）。", NamedTextColor.GREEN));
+        open(player, game, "EQUIPMENT");
+    }
+
     private static void handleKit(Player player, McGOGame game, MatchSession session,
                                   McGOPlugin plugin, boolean rightClick) {
         if (!session.isDefuse()) {
@@ -214,6 +264,12 @@ public final class BuyMenu {
             return;
         }
         ItemFactory items = plugin.weaponService().items();
+        ItemStack slot4 = player.getInventory().getItem(4);
+        if (!rightClick && items.isTaser(slot4)) {
+            player.sendMessage(Component.text("4 号槽已有电击枪，电击枪与拆弹器不能同时拥有。",
+                    NamedTextColor.RED));
+            return;
+        }
         if (session.teamOf(player.getUniqueId()) == session.attackTeam()) {
             player.sendMessage(Component.text("拆弹器仅防守方可购买。", NamedTextColor.RED));
             return;
@@ -290,7 +346,7 @@ public final class BuyMenu {
             }
             session.addMoney(player.getUniqueId(), 200);
             player.sendMessage(Component.text("已退款 1 颗投掷物。", NamedTextColor.GREEN));
-            open(player, game, "GRENADE");
+            open(player, game, "EQUIPMENT");
             return;
         }
         if (current != null && currentType != type) {
@@ -311,7 +367,7 @@ public final class BuyMenu {
             current.setAmount(current.getAmount() + 1);
         }
         player.sendMessage(Component.text("已购买 " + type.display + "。", NamedTextColor.GREEN));
-        open(player, game, "GRENADE");
+        open(player, game, "EQUIPMENT");
     }
 
     private static void handleArmor(Player player, McGOGame game, MatchSession session,
@@ -350,26 +406,17 @@ public final class BuyMenu {
 
     private static void refundCurrent(Player player, McGOGame game, MatchSession session,
                                       McGOPlugin plugin, String category) {
-        if ("GRENADE".equals(category)) {
-            ItemStack stack = player.getInventory().getItem(3);
-            if (plugin.grenades().type(stack) == null) {
-                player.sendMessage(Component.text("没有可退款的投掷物。", NamedTextColor.RED));
-            } else {
-                if (stack.getAmount() <= 1) {
-                    player.getInventory().setItem(3, plugin.weaponService().items().slotPlaceholder(3));
-                } else {
-                    stack.setAmount(stack.getAmount() - 1);
-                }
-                session.addMoney(player.getUniqueId(), 200);
-                player.sendMessage(Component.text("已退款 1 颗投掷物。", NamedTextColor.GREEN));
-            }
-            open(player, game, "GRENADE");
-            return;
-        }
         if ("EQUIPMENT".equals(category)) {
-            if (session.hasKit(player.getUniqueId())) {
+            ItemFactory items = plugin.weaponService().items();
+            ItemStack slot4 = player.getInventory().getItem(4);
+            ItemStack slot3 = player.getInventory().getItem(3);
+            if (items.isTaser(slot4)) {
+                player.getInventory().setItem(4, items.slotPlaceholder(4));
+                session.addMoney(player.getUniqueId(), 100);
+                player.sendMessage(Component.text("已退款电击枪，返还 100 金币。", NamedTextColor.GREEN));
+            } else if (session.hasKit(player.getUniqueId())) {
                 session.removeKit(player.getUniqueId());
-                player.getInventory().setItem(4, plugin.weaponService().items().slotPlaceholder(4));
+                player.getInventory().setItem(4, items.slotPlaceholder(4));
                 session.addMoney(player.getUniqueId(), 300);
                 player.sendMessage(Component.text("已退款拆弹器。", NamedTextColor.GREEN));
             } else if (session.armorLevel(player.getUniqueId()) > 0) {
@@ -378,8 +425,16 @@ public final class BuyMenu {
                 player.setAbsorptionAmount(0);
                 session.addMoney(player.getUniqueId(), level == 2 ? 1200 : 600);
                 player.sendMessage(Component.text("已退款防弹衣。", NamedTextColor.GREEN));
+            } else if (plugin.grenades().type(slot3) != null) {
+                if (slot3.getAmount() <= 1) {
+                    player.getInventory().setItem(3, items.slotPlaceholder(3));
+                } else {
+                    slot3.setAmount(slot3.getAmount() - 1);
+                }
+                session.addMoney(player.getUniqueId(), 200);
+                player.sendMessage(Component.text("已退款 1 颗投掷物。", NamedTextColor.GREEN));
             } else {
-                player.sendMessage(Component.text("没有可退款的装备。", NamedTextColor.RED));
+                player.sendMessage(Component.text("没有可退款的道具。", NamedTextColor.RED));
             }
             open(player, game, "EQUIPMENT");
             return;
@@ -421,6 +476,7 @@ public final class BuyMenu {
             case "SHOTGUN" -> "霰弹枪";
             case "SNIPER" -> "狙击";
             case "LMG" -> "轻机枪";
+            case "EQUIPMENT" -> "道具";
             default -> category;
         };
     }
