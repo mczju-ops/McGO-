@@ -57,6 +57,8 @@ public final class McgoWaitStrategy extends DefaultGameWaitStrategy {
         MatchSession session = mcgoGame.session();
         if (session != null) {
             session.onLeave(player);
+            // 未开局退出房间时 MGC 不一定会走对局内的清理路径，这里补一次 Tab 清理。
+            session.clearTab(player.player());
         }
     }
 }

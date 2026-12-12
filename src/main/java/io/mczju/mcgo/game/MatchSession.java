@@ -1644,11 +1644,13 @@ public final class MatchSession {
 
     public void onLeave(PlayerExt player) {
         UUID uuid = player.getUniqueId();
+        // 未开局就退出房间时，MGC 可能重复触发 leave / 或在 left 里已有记录；
+        // Tab 页眉页脚必须先无条件清掉，否则会残留到下一个游戏。
+        tabCache.remove(uuid);
+        resetTab(player.player());
         if (!left.add(uuid)) {
             return;
         }
-        tabCache.remove(uuid);
-        resetTab(player.player());
         McGOPlugin leavePlugin = McGOPlugin.getInstance();
         if (leavePlugin != null && leavePlugin.ghost() != null) {
             leavePlugin.ghost().forget(player.player());
@@ -2661,6 +2663,11 @@ public final class MatchSession {
             return;
         }
         tabTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshTab, 20L, 20L);
+    }
+
+    /** 退出房间/未开局离开时补清 Tab（不留页眉页脚到下一个游戏）。 */
+    public void clearTab(Player player) {
+        resetTab(player);
     }
 
     /** 离开对局/结束时把 Tab 还原成原版名字，别把 [房间] 前缀带回大厅。 */
