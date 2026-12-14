@@ -221,7 +221,7 @@ public final class BioKit {
             ItemStack piece = pieces[i];
             var meta = piece.getItemMeta();
             if (zombie) {
-                meta.addEnchant(Enchantment.PROTECTION, 5, true);
+                meta.addEnchant(Enchantment.PROTECTION, 4, true);
             }
             // 护甲值压成 0：皮革自带 1/3/2/1 点护甲，用负修饰符抵掉（与爆破队标甲同一套做法）。
             meta.addAttributeModifier(Attribute.ARMOR,

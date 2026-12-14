@@ -930,8 +930,9 @@ public final class WeaponService implements Listener {
         if (push.lengthSquared() < 0.01) {
             push = shooter.getEyeLocation().getDirection().clone();
         }
-        Vector velocity = target.getVelocity().add(push.normalize().multiply(0.45));
-        velocity.setY(Math.max(velocity.getY(), 0.18));
+        // 2026-12-14 用户要求提高霰弹击退：水平 0.45 → 0.65，上抛 0.18 → 0.24。
+        Vector velocity = target.getVelocity().add(push.normalize().multiply(0.65));
+        velocity.setY(Math.max(velocity.getY(), 0.24));
         target.setVelocity(velocity);
     }
 

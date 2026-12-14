@@ -67,6 +67,16 @@ class LifecycleWiringTest {
     }
 
     @Test
+    void protectionAndShotgunWiring() throws IOException {
+        String bio = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/bio/BioKit.java"));
+        String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));
+        assertTrue(bio.contains("Enchantment.PROTECTION, 4"));
+        assertTrue(weapon.contains("multiply(0.65)") && weapon.contains("0.24"));
+    }
+
+    @Test
     void taserAndUtilityItemsAreWired() throws IOException {
         String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));
