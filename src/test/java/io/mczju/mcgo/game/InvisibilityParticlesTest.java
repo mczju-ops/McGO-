@@ -27,12 +27,10 @@ class InvisibilityParticlesTest {
     }
 
     @Test
-    void 粒子频率约为原来的四分之一且蹲下更少() {
-        assertEquals(20, InvisibilityParticles.GHOST_INTERVAL_TICKS);
-        assertEquals(80, InvisibilityParticles.SHADOW_INTERVAL_TICKS);
-        assertEquals(20, InvisibilityParticles.intervalTicks(false, false));
-        assertEquals(80, InvisibilityParticles.intervalTicks(true, false));
-        assertEquals(40, InvisibilityParticles.intervalTicks(false, true));
-        assertEquals(160, InvisibilityParticles.intervalTicks(true, true));
+    void 幽灵与暗影统一二十与八十tick() {
+        assertEquals(20, InvisibilityParticles.INTERVAL_TICKS);
+        assertEquals(80, InvisibilityParticles.SNEAK_INTERVAL_TICKS);
+        assertEquals(20, InvisibilityParticles.intervalTicks(false));
+        assertEquals(80, InvisibilityParticles.intervalTicks(true));
     }
 }

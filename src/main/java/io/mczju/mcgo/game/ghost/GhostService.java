@@ -162,7 +162,7 @@ public final class GhostService implements Listener {
             if (!reveal && InvisibilityParticles.moved(previous, current)
                     && now >= nextParticleTick.getOrDefault(uuid, 0L)) {
                 InvisibilityParticles.ghost(player);
-                int interval = InvisibilityParticles.intervalTicks(false, player.isSneaking());
+                int interval = InvisibilityParticles.intervalTicks(player.isSneaking());
                 nextParticleTick.put(uuid, now + interval);
             }
         }

@@ -13,12 +13,10 @@ import org.bukkit.entity.Player;
  */
 public final class InvisibilityParticles {
 
-    /** 幽灵模式发射间隔：原 5t → 20t（约 1/4）。 */
-    public static final int GHOST_INTERVAL_TICKS = 20;
-    /** 暗影幽灵发射间隔：原 20t → 80t（约 1/4）。 */
-    public static final int SHADOW_INTERVAL_TICKS = 80;
-    /** 蹲下移动时再降低到一半频率（间隔 ×2）。 */
-    public static final int SNEAK_INTERVAL_MULTIPLIER = 2;
+    /** 幽灵模式与暗影幽灵统一：普通移动间隔 20t。 */
+    public static final int INTERVAL_TICKS = 20;
+    /** 统一蹲下移动间隔 80t（更少）。 */
+    public static final int SNEAK_INTERVAL_TICKS = 80;
 
     /** 位移阈值平方（0.1 格）：只转视角不算移动。 */
     private static final double MOVE_EPSILON_SQ = 0.01;
@@ -48,10 +46,9 @@ public final class InvisibilityParticles {
         spawn(player, Particle.SCULK_SOUL);
     }
 
-    /** 当前移动状态下的粒子间隔（tick）。蹲下移动时频率再减半。 */
-    public static int intervalTicks(boolean shadow, boolean sneaking) {
-        int base = shadow ? SHADOW_INTERVAL_TICKS : GHOST_INTERVAL_TICKS;
-        return sneaking ? base * SNEAK_INTERVAL_MULTIPLIER : base;
+    /** 幽灵/暗影统一：普通 20t，蹲下 80t。 */
+    public static int intervalTicks(boolean sneaking) {
+        return sneaking ? SNEAK_INTERVAL_TICKS : INTERVAL_TICKS;
     }
 
     private static void spawn(Player player, Particle particle) {

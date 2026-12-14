@@ -385,7 +385,7 @@ public final class ZombieSkillService {
             if (InvisibilityParticles.moved(previous, current)
                     && now >= nextParticleTick.getOrDefault(uuid, 0L)) {
                 InvisibilityParticles.shadow(player);
-                int interval = InvisibilityParticles.intervalTicks(true, player.isSneaking());
+                int interval = InvisibilityParticles.intervalTicks(player.isSneaking());
                 nextParticleTick.put(uuid, now + interval);
             }
         } else {
