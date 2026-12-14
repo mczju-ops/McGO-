@@ -55,6 +55,8 @@ public final class ZombieSkillService {
     private final Map<UUID, ItemStack[]> hiddenArmor = new HashMap<>();
     /** 上次粒子判定位置：只有位移才生成暗影粒子。 */
     private final Map<UUID, Location> lastPositions = new HashMap<>();
+    /** 下次允许生成粒子的 tick（降低频率）。 */
+    private final Map<UUID, Long> nextParticleTick = new HashMap<>();
 
     public ZombieSkillService(McGOPlugin plugin) {
         this.plugin = plugin;
@@ -379,11 +381,16 @@ public final class ZombieSkillService {
         if (player.isInvisible()) {
             Location current = player.getLocation();
             Location previous = lastPositions.put(uuid, current.clone());
-            if (InvisibilityParticles.moved(previous, current)) {
+            long now = Bukkit.getCurrentTick();
+            if (InvisibilityParticles.moved(previous, current)
+                    && now >= nextParticleTick.getOrDefault(uuid, 0L)) {
                 InvisibilityParticles.shadow(player);
+                int interval = InvisibilityParticles.intervalTicks(true, player.isSneaking());
+                nextParticleTick.put(uuid, now + interval);
             }
         } else {
             lastPositions.remove(uuid);
+            nextParticleTick.remove(uuid);
         }
         if (!evolved.contains(uuid)) {
             return;
@@ -474,12 +481,14 @@ public final class ZombieSkillService {
         hardenActive.clear();
         hiddenArmor.clear();
         lastPositions.clear();
+        nextParticleTick.clear();
     }
 
     private void cancelTasks(UUID uuid) {
         cancelRefresh(uuid);
         cancelTemp(uuid);
         lastPositions.remove(uuid);
+        nextParticleTick.remove(uuid);
     }
 
     private void cancelRefresh(UUID uuid) {

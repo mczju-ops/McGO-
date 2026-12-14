@@ -38,6 +38,8 @@ public final class GhostService implements Listener {
     private final Map<UUID, Long> revealedUntil = new ConcurrentHashMap<>();
     /** 上次粒子判定位置：只有位移才生成粒子。 */
     private final Map<UUID, Location> lastPositions = new ConcurrentHashMap<>();
+    /** 下次允许生成粒子的 tick（降低频率）。 */
+    private final Map<UUID, Long> nextParticleTick = new ConcurrentHashMap<>();
     private BukkitTask task;
 
     public GhostService(McGOPlugin plugin) {
@@ -57,6 +59,7 @@ public final class GhostService implements Listener {
             if (session.isAttacker(ext.getUniqueId())) {
                 tracked.add(ext.getUniqueId());
                 lastPositions.remove(ext.getUniqueId());
+                nextParticleTick.remove(ext.getUniqueId());
                 player.setInvisible(true);
                 setSpeed(player, 3); // 幽灵 IV
             } else {
@@ -80,6 +83,7 @@ public final class GhostService implements Listener {
             player.setInvisible(true);
             tracked.add(player.getUniqueId());
             lastPositions.remove(player.getUniqueId());
+            nextParticleTick.remove(player.getUniqueId());
             setSpeed(player, 3); // 幽灵 IV
         } else {
             GhostKit.applyDefender(plugin, session, player);
@@ -103,6 +107,7 @@ public final class GhostService implements Listener {
         revealedUntil.remove(player.getUniqueId());
         tracked.remove(player.getUniqueId());
         lastPositions.remove(player.getUniqueId());
+        nextParticleTick.remove(player.getUniqueId());
         player.setInvisible(false);
     }
 
@@ -113,6 +118,7 @@ public final class GhostService implements Listener {
         revealedUntil.remove(player.getUniqueId());
         tracked.remove(player.getUniqueId());
         lastPositions.remove(player.getUniqueId());
+        nextParticleTick.remove(player.getUniqueId());
         player.setInvisible(false);
     }
 
@@ -127,6 +133,7 @@ public final class GhostService implements Listener {
         tracked.clear();
         revealedUntil.clear();
         lastPositions.clear();
+        nextParticleTick.clear();
         if (task != null) {
             task.cancel();
             task = null;
@@ -152,8 +159,11 @@ public final class GhostService implements Listener {
             player.setInvisible(!reveal);
             Location current = player.getLocation();
             Location previous = lastPositions.put(uuid, current.clone());
-            if (!reveal && InvisibilityParticles.moved(previous, current)) {
+            if (!reveal && InvisibilityParticles.moved(previous, current)
+                    && now >= nextParticleTick.getOrDefault(uuid, 0L)) {
                 InvisibilityParticles.ghost(player);
+                int interval = InvisibilityParticles.intervalTicks(false, player.isSneaking());
+                nextParticleTick.put(uuid, now + interval);
             }
         }
     }
