@@ -90,6 +90,32 @@ class LifecycleWiringTest {
     }
 
     @Test
+    void soundGhostAndHumanBuffWiring() throws IOException {
+        String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));
+        String ghostKit = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/ghost/GhostKit.java"));
+        String ghostService = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/ghost/GhostService.java"));
+        String bioSkill = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/bio/ZombieSkillService.java"));
+        String session = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/MatchSession.java"));
+        String bioListener = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/bio/BioListener.java"));
+        assertTrue(weapon.contains("ENTITY_ARROW_SHOOT"));
+        assertTrue(weapon.contains("ENTITY_ARROW_HIT_PLAYER"));
+        assertTrue(weapon.contains("shooter.playSound(shooter.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT"));
+        assertTrue(weapon.contains("target.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT"));
+        assertTrue(ghostKit.contains("GrenadeService.Type.FLASH"));
+        assertTrue(ghostService.contains("InvisibilityParticles.ghost") && ghostService.contains("setSpeed(player, 3)"));
+        assertTrue(bioSkill.contains("InvisibilityParticles.shadow"));
+        assertTrue(session.contains("你已成为最后的幸存者")
+                && session.contains("已获得强化剂，右键使用为同伴复仇"));
+        assertTrue(bioListener.contains("player.setHealth(player.getMaxHealth())"));
+    }
+
+    @Test
     void protectionAndShotgunWiring() throws IOException {
         String bio = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/game/bio/BioKit.java"));

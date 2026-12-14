@@ -852,7 +852,7 @@ public final class WeaponService implements Listener {
                     }
                 }
                 hitParticles(session, player, target, headshot, false);
-                hitSound(session, target, headshot);
+                hitSound(session, player, target, headshot);
                 tracer(session, player, spec, eye, direction, distance);
                 return;
             }
@@ -893,7 +893,7 @@ public final class WeaponService implements Listener {
             applyHitSlow(target);
             shotgunKnockback(session, player, target);
             hitParticles(session, player, target, false, true);
-            hitSound(session, target, false);
+            hitSound(session, player, target, false);
         }
         // 测试用：霰弹锥形也覆盖敌对生物（范围受射程限制，绝不广域扫描）。
         for (Entity entity : player.getWorld().getNearbyEntities(eye, range, range, range,
@@ -913,7 +913,7 @@ public final class WeaponService implements Listener {
             damageService.apply(monster, damage, player.getUniqueId());
             shotgunKnockback(session, player, monster);
             hitParticles(session, player, monster, false, true);
-            hitSound(session, monster, false);
+            hitSound(session, player, monster, false);
         }
     }
 
@@ -1027,8 +1027,13 @@ public final class WeaponService implements Listener {
             case "SHOTGUN" -> Sound.ENTITY_ENDER_DRAGON_HURT;
             default -> Sound.ENTITY_GENERIC_EXPLODE;
         };
-        player.playSound(player.getLocation(), fire, spec.suppressed() ? 0.5f : 1.0f, 1.0f);
-        player.playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+        if (spec.suppressed()) {
+            player.playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+            player.playSound(player.getLocation(), Sound.ENTITY_ARROW_SHOOT, 0.5f, 1.0f);
+        } else {
+            player.playSound(player.getLocation(), fire, 1.0f, 1.0f);
+            player.playSound(player.getLocation(), Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+        }
 
         RayTraceResult blockHit = player.getWorld().rayTraceBlocks(
                 eye, direction, range, FluidCollisionMode.NEVER, true);
@@ -1216,25 +1221,40 @@ public final class WeaponService implements Listener {
         }
     }
 
-    /** 按设计文档 05 §6.1：手枪/冲锋枪烈焰人，霰弹末影龙，步枪/机枪/狙爆炸。 */
+    /**
+     * 枪声只在开枪位置播放：旋风人跳跃 + 按类别音效。
+     * 消音枪（Agent-db5 / Minec-10 / Mace-1）单独替换为旋风人 + arrow.shoot。
+     */
     private void playFireSound(MatchSession session, Location location, WeaponSpec spec) {
+        if (spec.suppressed()) {
+            soundForMatch(session, location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
+            soundForMatch(session, location, Sound.ENTITY_ARROW_SHOOT, 0.5f, 1.0f);
+            return;
+        }
         Sound sound = switch (spec.category().toUpperCase()) {
             case "PISTOL", "SMG" -> Sound.ENTITY_BLAZE_HURT;
             case "SHOTGUN" -> Sound.ENTITY_ENDER_DRAGON_HURT;
             default -> Sound.ENTITY_GENERIC_EXPLODE;
         };
-        float volume = spec.suppressed() ? 0.5f : 1.0f;
-        soundForMatch(session, location, sound, volume, 1.0f);
+        soundForMatch(session, location, sound, 1.0f, 1.0f);
         // 发射音：旋风人跳跃（用户 2026-12-09 反馈：不应放在命中）。
         soundForMatch(session, location, Sound.ENTITY_BREEZE_JUMP, 0.9f, 1.0f);
     }
 
-    /** 命中：玩家重击；爆头再叠加 arrow.hit_player。 */
-    private void hitSound(MatchSession session, LivingEntity victim, boolean headshot) {
-        Location location = victim.getLocation();
-        soundForMatch(session, location, Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+    /**
+     * 命中：player.crit 同时在开枪者与目标处播放；爆头 arrow.hit_player 只在开枪者处播放。
+     * 对怪物目标没有“目标客户端”，重击仍按位置广播给本局玩家。
+     */
+    private void hitSound(MatchSession session, Player shooter, LivingEntity victim, boolean headshot) {
+        if (victim instanceof Player target) {
+            shooter.playSound(shooter.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+            target.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+        } else {
+            shooter.playSound(shooter.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+            soundForMatch(session, victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.0f);
+        }
         if (headshot) {
-            soundForMatch(session, location, Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
+            shooter.playSound(shooter.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.0f);
         }
     }
 

@@ -1,6 +1,7 @@
 package io.mczju.mcgo.game.ghost;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.InvisibilityParticles;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.game.mode.Mode;
 import org.bukkit.Bukkit;
@@ -10,6 +11,8 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Map;
@@ -51,9 +54,11 @@ public final class GhostService implements Listener {
             if (session.isAttacker(ext.getUniqueId())) {
                 tracked.add(ext.getUniqueId());
                 player.setInvisible(true);
+                setSpeed(player, 3); // 幽灵 IV
             } else {
                 tracked.remove(ext.getUniqueId());
                 player.setInvisible(false);
+                setSpeed(player, 1); // 防守方仍为速度 II
             }
         }
         if (task == null) {
@@ -70,11 +75,20 @@ public final class GhostService implements Listener {
             GhostKit.applyAttacker(plugin, player);
             player.setInvisible(true);
             tracked.add(player.getUniqueId());
+            setSpeed(player, 3); // 幽灵 IV
         } else {
             GhostKit.applyDefender(plugin, session, player);
             player.setInvisible(false);
             tracked.remove(player.getUniqueId());
+            setSpeed(player, 1); // 防守方仍为速度 II
         }
+    }
+
+    /** 幽灵进攻方速度 IV，防守方速度 II；先移除旧速度，避免 add 不降级。 */
+    private void setSpeed(Player player, int amplifier) {
+        player.removePotionEffect(PotionEffectType.SPEED);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, -1, amplifier,
+                false, false, true));
     }
 
     public void onDeath(Player player) {
@@ -128,6 +142,9 @@ public final class GhostService implements Listener {
             }
             boolean reveal = GhostReveal.shouldReveal(revealedUntil.getOrDefault(uuid, 0L), now);
             player.setInvisible(!reveal);
+            if (!reveal) {
+                InvisibilityParticles.ghost(player);
+            }
         }
     }
 

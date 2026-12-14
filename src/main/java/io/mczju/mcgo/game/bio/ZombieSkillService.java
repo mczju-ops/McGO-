@@ -3,6 +3,7 @@ package io.mczju.mcgo.game.bio;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.game.GrenadeService;
+import io.mczju.mcgo.game.InvisibilityParticles;
 import io.mczju.mcgo.game.MatchPhase;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.game.McGOGame;
@@ -371,6 +372,10 @@ public final class ZombieSkillService {
                     REFRESH_TICKS, 3, false, false, false));
         }
         applyBaselineSpeed(player);
+        // 暗影幽灵：主动 10 秒伪装与进化后的永久隐身都显示紫色粒子。
+        if (player.isInvisible()) {
+            InvisibilityParticles.shadow(player);
+        }
         if (!evolved.contains(uuid)) {
             return;
         }

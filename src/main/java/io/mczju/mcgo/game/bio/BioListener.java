@@ -193,6 +193,10 @@ public final class BioListener implements Listener {
                 false, false, false));
         player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 20 * 20, 0,
                 false, false, false));
+        // 强化同时回满当前生命（人类强化 = 抗性 + 桃木剑 + 回满血）。
+        if (!player.isDead()) {
+            player.setHealth(player.getMaxHealth());
+        }
         // 按要求只给一个大字标题，不再解释效果。
         player.showTitle(net.kyori.adventure.title.Title.title(
                 Component.text("暴走", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD),

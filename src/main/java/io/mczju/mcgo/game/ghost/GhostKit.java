@@ -1,6 +1,7 @@
 package io.mczju.mcgo.game.ghost;
 
 import io.mczju.mcgo.McGOPlugin;
+import io.mczju.mcgo.game.GrenadeService;
 import io.mczju.mcgo.game.MatchSession;
 import io.mczju.mcgo.game.mode.Mode;
 import org.bukkit.entity.Player;
@@ -25,6 +26,10 @@ public final class GhostKit {
         player.setAbsorptionAmount(0);
         if (plugin != null && plugin.weaponService() != null) {
             player.getInventory().setItem(2, plugin.weaponService().items().createKnife(player));
+        }
+        // 幽灵开局额外带 1 颗闪光弹（3 号投掷物槽）。
+        if (plugin != null && plugin.grenades() != null) {
+            player.getInventory().setItem(3, plugin.grenades().item(GrenadeService.Type.FLASH, 1));
         }
         player.setHealth(20.0);
     }

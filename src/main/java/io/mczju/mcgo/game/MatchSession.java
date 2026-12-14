@@ -3183,7 +3183,17 @@ public final class MatchSession {
 
             for(Player player : this.bioAliveHumans()) {
                player.getInventory().setItem(4, BioKit.berserkItem(plugin));
-               player.showTitle(Title.title(Component.text("暴走开启", NamedTextColor.GOLD, new TextDecoration[]{TextDecoration.BOLD}), Component.empty(), Times.times(Duration.ZERO, Duration.ofMillis(1500L), Duration.ofMillis(300L))));
+            }
+            // 广播给本局所有人：人类可强化时统一提示，不再只给人类弹「暴走开启」。
+            for(PlayerExt ext : this.players()) {
+               Player player = ext.player();
+               if (player != null && player.isOnline()) {
+                  player.showTitle(Title.title(
+                          Component.text("你已成为最后的幸存者", NamedTextColor.GOLD,
+                                  new TextDecoration[]{TextDecoration.BOLD}),
+                          Component.text("已获得强化剂，右键使用为同伴复仇", NamedTextColor.YELLOW),
+                          Times.times(Duration.ZERO, Duration.ofMillis(2000L), Duration.ofMillis(300L))));
+               }
             }
 
          }

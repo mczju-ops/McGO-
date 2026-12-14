@@ -85,7 +85,7 @@ public final class BioKit {
         var meta = stack.getItemMeta();
         meta.displayName(Component.text("暴走强化剂", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
-        meta.lore(List.of(line("右键：失去枪械，换成桃木剑")));
+        meta.lore(List.of(line("右键：失去枪械，换成桃木剑并回满血")));
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(itemKey(plugin), PersistentDataType.STRING, ITEM_BERSERK);
         stack.setItemMeta(meta);
