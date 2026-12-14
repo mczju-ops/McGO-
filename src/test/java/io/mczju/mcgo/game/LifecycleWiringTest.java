@@ -79,6 +79,17 @@ class LifecycleWiringTest {
     }
 
     @Test
+    void hitSlowIsWiredToGunHits() throws IOException {
+        String weapon = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/WeaponService.java"));
+        String config = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/config/ConfigManager.java"));
+        assertTrue(weapon.contains("PotionEffectType.SLOWNESS"));
+        assertTrue(weapon.contains("applyHitSlow(target)"));
+        assertTrue(config.contains("hitSlowEnabled") && config.contains("hitSlowAmplifier"));
+    }
+
+    @Test
     void protectionAndShotgunWiring() throws IOException {
         String bio = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/game/bio/BioKit.java"));

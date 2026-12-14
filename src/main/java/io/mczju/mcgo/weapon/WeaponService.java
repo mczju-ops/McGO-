@@ -41,6 +41,8 @@ import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.NamespacedKey;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -839,6 +841,9 @@ public final class WeaponService implements Listener {
                     }
                 }
                 damageService.apply(target, damage, player.getUniqueId());
+                if (target instanceof Player hitPlayer) {
+                    applyHitSlow(hitPlayer);
+                }
                 if (playerTarget) {
                     if (headshot && target.getHealth() > 0.0) {
                         session.clearHeadshot(target.getUniqueId());
@@ -885,6 +890,7 @@ public final class WeaponService implements Listener {
             session.markWeapon(target.getUniqueId(), spec.name());
             session.markDamaged(target.getUniqueId());
             damageService.apply(target, damage, player.getUniqueId());
+            applyHitSlow(target);
             shotgunKnockback(session, player, target);
             hitParticles(session, player, target, false, true);
             hitSound(session, target, false);
@@ -917,6 +923,24 @@ public final class WeaponService implements Listener {
      * <p>必须在 {@code damageService.apply()} **之后**调：那里会在 finally 里把速度还原成受伤前的值
      * （枪械默认无击退），提前设会被冲掉。
      */
+    /**
+     * 枪械命中减速：默认 1 秒缓慢 II，每次命中刷新。
+     * 不按敌我过滤（友伤命中也生效），硬化只免疫击退；目标已死亡时不补效果。
+     */
+    private void applyHitSlow(Player target) {
+        if (target == null || target.isDead() || !target.isOnline() || target.getHealth() <= 0.0
+                || plugin == null || plugin.config() == null
+                || !plugin.config().hitSlowEnabled()) {
+            return;
+        }
+        int ticks = plugin.config().hitSlowTicks();
+        if (ticks <= 0) {
+            return;
+        }
+        target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks,
+                plugin.config().hitSlowAmplifier(), false, false, false));
+    }
+
     private void shotgunKnockback(MatchSession session, Player shooter, LivingEntity target) {
         // 硬化（钙化幽灵）期间无法被击退：霰弹是手写 setVelocity，不会触发 EntityKnockbackEvent，
         // 必须在这条入口单独拦。只对「本局僵尸 + 硬化窗口」生效，不影响其它目标。

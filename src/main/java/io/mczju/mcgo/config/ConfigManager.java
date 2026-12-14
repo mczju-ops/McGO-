@@ -5,6 +5,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
+import io.mczju.mcgo.weapon.HitSlow;
 
 /**
  * McGO 配置快照。
@@ -40,8 +41,14 @@ public final class ConfigManager {
         double hitRaySize = Double.isFinite(rawHitRaySize)
                 ? Math.max(0.0, Math.min(1.0, rawHitRaySize))
                 : 0.0;
+        boolean hitSlowEnabled = config.getBoolean("combat.hit-slow.enabled", true);
+        int hitSlowTicks = HitSlow.clampTicks(config.getInt(
+                "combat.hit-slow.ticks", HitSlow.DEFAULT_TICKS));
+        int hitSlowAmplifier = HitSlow.clampAmplifier(config.getInt(
+                "combat.hit-slow.amplifier", HitSlow.DEFAULT_AMPLIFIER));
 
-        this.snapshot = new Snapshot(roomCount, world, x, y, z, yaw, pitch, debug, hitRaySize);
+        this.snapshot = new Snapshot(roomCount, world, x, y, z, yaw, pitch, debug, hitRaySize,
+                hitSlowEnabled, hitSlowTicks, hitSlowAmplifier);
     }
 
     public Snapshot snapshot() {
@@ -55,6 +62,19 @@ public final class ConfigManager {
 
     public int defaultRoomCount() {
         return snapshot.defaultRoomCount();
+    }
+
+    /** 枪械命中减速是否启用。 */
+    public boolean hitSlowEnabled() {
+        return snapshot.hitSlowEnabled();
+    }
+
+    public int hitSlowTicks() {
+        return snapshot.hitSlowTicks();
+    }
+
+    public int hitSlowAmplifier() {
+        return snapshot.hitSlowAmplifier();
     }
 
     public boolean debug() {
@@ -80,10 +100,14 @@ public final class ConfigManager {
             float yaw,
             float pitch,
             boolean debug,
-            double hitRaySize
+            double hitRaySize,
+            boolean hitSlowEnabled,
+            int hitSlowTicks,
+            int hitSlowAmplifier
     ) {
         public static Snapshot defaults() {
-            return new Snapshot(0, "lobby", 0, 65, 0, 0, 0, false, 0.0);
+            return new Snapshot(0, "lobby", 0, 65, 0, 0, 0, false, 0.0,
+                    true, HitSlow.DEFAULT_TICKS, HitSlow.DEFAULT_AMPLIFIER);
         }
     }
 }

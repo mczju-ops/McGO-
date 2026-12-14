@@ -10,6 +10,12 @@ combat:
   # 历史值：0.35（2026-12-12 前）→ 0.10（当天首版）→ 0.0（用户裁定，最难命中）。
   hitbox:
     ray-size: 0.0
+  # 枪械命中减速：每次命中刷新；隐藏药水效果，不显示图标/粒子。
+  # 1 秒缓慢 II（ticks 20，amplifier 1）；包含友伤/幽灵/生化目标，硬化只免疫击退。
+  hit-slow:
+    enabled: true
+    ticks: 20
+    amplifier: 1
   # 散布半角（度）；0 = 完全精准。
   spread:
     small: 1.05
