@@ -31,6 +31,10 @@ public final class McgoQuitStrategy extends DefaultPlayerQuitStrategy {
             // 关服时 McGO 已 disabled，默认策略可能再注册任务；这里直接跳过。
             return;
         }
+        if (plugin.locatorBar() != null) {
+            // 先恢复定位栏；session 可能已被清空，不能在 onLeave 里才处理。
+            plugin.locatorBar().restore(player.player());
+        }
         MatchSession session = mcgoGame.session();
         if (player.player().isOnline()) {
             // 先删该玩家旧尸体，再处理“携带者掉线生成带包尸体”，避免刚生成的包尸被顺手删掉。

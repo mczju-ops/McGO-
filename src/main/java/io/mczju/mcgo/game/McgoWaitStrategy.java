@@ -3,6 +3,7 @@ package io.mczju.mcgo.game;
 import com.github.mczjuops.mczjugamecore.game.strategy.wait.DefaultGameWaitStrategy;
 import com.github.mczjuops.mczjugamecore.player.PlayerExt;
 import com.github.mczjuops.mczjugamecore.player.party.Party;
+import io.mczju.mcgo.McGOPlugin;
 import io.mczju.mcgo.game.mode.Mode;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -102,6 +103,11 @@ public final class McgoWaitStrategy extends DefaultGameWaitStrategy {
         // 必须先拿住 session：最后一人离开时 super 会 cancelGame → session.stop() → game.session()=null。
         // 顺序反过来会跳过 clearTab，Tab 的页眉/页脚/房间前缀就会留在大厅。
         MatchSession session = mcgoGame.session();
+        McGOPlugin plugin = McGOPlugin.getInstance();
+        if (plugin != null && plugin.locatorBar() != null) {
+            // session 可能因为最后一人离开已经没了；定位栏清理不能只依赖 session。
+            plugin.locatorBar().restore(player.player());
+        }
         if (session != null) {
             session.onLeave(player);
             session.clearTab(player.player());

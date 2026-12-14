@@ -19,6 +19,7 @@ import io.mczju.mcgo.game.BombService;
 import io.mczju.mcgo.game.CorpseService;
 import io.mczju.mcgo.game.GrenadeService;
 import io.mczju.mcgo.game.InventoryGuard;
+import io.mczju.mcgo.game.LocatorBarService;
 import io.mczju.mcgo.game.PlayerSurvivalListener;
 import io.mczju.mcgo.game.LeaveReturnListener;
 import io.mczju.mcgo.chat.ChatService;
@@ -82,6 +83,7 @@ public final class McGOPlugin extends JavaPlugin {
     private io.mczju.mcgo.game.supply.SupplyService supplyService;
     private io.mczju.mcgo.game.ghost.GhostService ghostService;
     private io.mczju.mcgo.game.bio.ZombieSkillService zombieSkillService;
+    private LocatorBarService locatorBarService;
 
     public static McGOPlugin getInstance() {
         return instance;
@@ -101,6 +103,8 @@ public final class McGOPlugin extends JavaPlugin {
         } catch (Throwable t) {
             getLogger().severe("加载配置失败：" + t);
         }
+
+        this.locatorBarService = new LocatorBarService(this);
 
         try {
             this.goCoinService = new GoCoinService(this);
@@ -208,6 +212,9 @@ public final class McGOPlugin extends JavaPlugin {
             }
             if (zombieSkillService != null) {
                 zombieSkillService.shutdown();
+            }
+            if (locatorBarService != null) {
+                locatorBarService.shutdown();
             }
         } catch (Throwable t) {
             getLogger().warning("关服清理 McGO 实体失败：" + t);
@@ -843,6 +850,10 @@ public final class McGOPlugin extends JavaPlugin {
 
     public io.mczju.mcgo.game.bio.ZombieSkillService zombieSkills() {
         return zombieSkillService;
+    }
+
+    public LocatorBarService locatorBar() {
+        return locatorBarService;
     }
 
     /** /mcgoop supply test [room]：手动刷一批补给，用来验点位与拾取。 */

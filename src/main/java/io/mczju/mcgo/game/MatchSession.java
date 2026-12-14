@@ -724,6 +724,7 @@ public final class MatchSession {
          this.matchRoster.clear();
 
          for(PlayerExt ext : this.players()) {
+            this.setLocatorBarHidden(ext.player(), true);
             this.matchRoster.put(ext.getUniqueId(), ext.getName());
          }
 
@@ -1506,6 +1507,7 @@ public final class MatchSession {
       }
 
       for(PlayerExt player : this.players()) {
+         this.setLocatorBarHidden(player.player(), false);
          this.restoreSnapshot(player.player());
       }
 
@@ -1552,6 +1554,7 @@ public final class MatchSession {
 
    public void onJoin(PlayerExt player) {
       Player bukkitPlayer = player.player();
+      this.setLocatorBarHidden(bukkitPlayer, true);
       this.left.remove(player.getUniqueId());
       this.matchRoster.put(player.getUniqueId(), player.getName());
       this.captureSnapshot(bukkitPlayer);
@@ -1670,6 +1673,7 @@ public final class MatchSession {
    }
 
    public void onLeave(PlayerExt player) {
+      this.setLocatorBarHidden(player.player(), false);
       UUID uuid = player.getUniqueId();
       this.tabCache.remove(uuid);
       this.resetTab(player.player());
@@ -2448,6 +2452,19 @@ public final class MatchSession {
    private void clearAbsorptionEffect(Player player) {
       player.removePotionEffect(PotionEffectType.ABSORPTION);
       player.setAbsorptionAmount((double)0.0F);
+   }
+
+   /** 定位栏只按「是否在 McGO 房间」开关；具体修饰符由 LocatorBarService 管（08 §4.3）。 */
+   private void setLocatorBarHidden(Player player, boolean hidden) {
+      McGOPlugin plugin = McGOPlugin.getInstance();
+      if (plugin == null || plugin.locatorBar() == null) {
+         return;
+      }
+      if (hidden) {
+         plugin.locatorBar().hide(player);
+      } else {
+         plugin.locatorBar().restore(player);
+      }
    }
 
    private void captureSnapshot(Player player) {
