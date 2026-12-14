@@ -109,7 +109,9 @@ class LifecycleWiringTest {
         assertTrue(weapon.contains("target.playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT"));
         assertTrue(ghostKit.contains("GrenadeService.Type.FLASH"));
         assertTrue(ghostService.contains("InvisibilityParticles.ghost") && ghostService.contains("setSpeed(player, 3)"));
-        assertTrue(bioSkill.contains("InvisibilityParticles.shadow"));
+        assertTrue(ghostService.contains("InvisibilityParticles.moved"));
+        assertTrue(bioSkill.contains("InvisibilityParticles.shadow")
+                && bioSkill.contains("InvisibilityParticles.moved"));
         assertTrue(session.contains("你已成为最后的幸存者")
                 && session.contains("已获得强化剂，右键使用为同伴复仇"));
         assertTrue(bioListener.contains("player.setHealth(player.getMaxHealth())"));

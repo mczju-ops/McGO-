@@ -12,6 +12,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -52,6 +53,8 @@ public final class ZombieSkillService {
     private final Set<UUID> hardenActive = new HashSet<>();
     /** 伪装期间临时脱下的僵尸甲；显形/死亡/退出时原样穿回。 */
     private final Map<UUID, ItemStack[]> hiddenArmor = new HashMap<>();
+    /** 上次粒子判定位置：只有位移才生成暗影粒子。 */
+    private final Map<UUID, Location> lastPositions = new HashMap<>();
 
     public ZombieSkillService(McGOPlugin plugin) {
         this.plugin = plugin;
@@ -372,9 +375,15 @@ public final class ZombieSkillService {
                     REFRESH_TICKS, 3, false, false, false));
         }
         applyBaselineSpeed(player);
-        // 暗影幽灵：主动 10 秒伪装与进化后的永久隐身都显示紫色粒子。
+        // 暗影幽灵：主动 10 秒伪装与进化后的永久隐身都显示紫色粒子；静止不显示。
         if (player.isInvisible()) {
-            InvisibilityParticles.shadow(player);
+            Location current = player.getLocation();
+            Location previous = lastPositions.put(uuid, current.clone());
+            if (InvisibilityParticles.moved(previous, current)) {
+                InvisibilityParticles.shadow(player);
+            }
+        } else {
+            lastPositions.remove(uuid);
         }
         if (!evolved.contains(uuid)) {
             return;
@@ -464,11 +473,13 @@ public final class ZombieSkillService {
         evolved.clear();
         hardenActive.clear();
         hiddenArmor.clear();
+        lastPositions.clear();
     }
 
     private void cancelTasks(UUID uuid) {
         cancelRefresh(uuid);
         cancelTemp(uuid);
+        lastPositions.remove(uuid);
     }
 
     private void cancelRefresh(UUID uuid) {
