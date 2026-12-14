@@ -24,7 +24,7 @@ public final class GhostKit {
         player.getInventory().setBoots(null);
         player.setAbsorptionAmount(0);
         if (plugin != null && plugin.weaponService() != null) {
-            player.getInventory().setItem(2, plugin.weaponService().items().createKnife());
+            player.getInventory().setItem(2, plugin.weaponService().items().createKnife(player));
         }
         player.setHealth(20.0);
     }

@@ -67,6 +67,18 @@ class LifecycleWiringTest {
     }
 
     @Test
+    void knifeSkinsUseSwordBaseAndAllModes() throws IOException {
+        String items = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/weapon/ItemFactory.java"));
+        String ghost = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/ghost/GhostKit.java"));
+        String bio = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/mczju/mcgo/game/bio/BioKit.java"));
+        assertTrue(items.contains("ItemBuilder.of(Material.IRON_SWORD).itemModel"));
+        assertTrue(ghost.contains("createKnife(player)") && bio.contains("createKnife(player)"));
+    }
+
+    @Test
     void protectionAndShotgunWiring() throws IOException {
         String bio = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/mczju/mcgo/game/bio/BioKit.java"));

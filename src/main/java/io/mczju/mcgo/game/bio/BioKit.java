@@ -123,7 +123,7 @@ public final class BioKit {
     public static void applyZombie(McGOPlugin plugin, Player player, ItemFactory items, ZombieSkill skill) {
         clearState(player);
         clearLoadout(player);
-        player.getInventory().setItem(2, items.createKnife());
+        player.getInventory().setItem(2, items.createKnife(player));
         player.getInventory().setItem(4, skillItem(plugin, skill));
         items.giveUtilityItems(player);
         equipArmor(player, skill == null ? ZombieSkill.BERSERK.chestColor() : skill.chestColor(), true);

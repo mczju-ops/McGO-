@@ -197,6 +197,20 @@ public final class ItemFactory {
         return createKnife("default");
     }
 
+    /** 按玩家当前装备的皮肤生成小刀；所有模式共用。 */
+    public ItemStack createKnife(Player player) {
+        String skin = "default";
+        try {
+            McGOPlayerData data = new PlayerExt(player).getData(McGOPlayerData.class);
+            if (data != null && data.equippedKnife != null && !data.equippedKnife.isBlank()) {
+                skin = data.equippedKnife;
+            }
+        } catch (RuntimeException ignored) {
+            // 档案未就绪时退回默认皮肤。
+        }
+        return createKnife(skin);
+    }
+
     /**
      * 桃木剑（生化暴走）：木剑 + **真实伤害**（由 {@code WeaponService} 走 {@code DamageKind.TRUE} 结算）。
      *
@@ -231,9 +245,16 @@ public final class ItemFactory {
         McGOPlugin plugin = McGOPlugin.getInstance();
         ShopService shop = plugin == null ? null : plugin.shopService();
         ShopCatalog.ShopItem skin = shop == null ? null : shop.catalog().item(skinId);
-        Material material = shop == null ? Material.IRON_SWORD : shop.knifeMaterial(skin);
+        Material appearance = shop == null ? Material.IRON_SWORD : shop.knifeMaterial(skin);
         String name = shop == null ? "小刀" : shop.knifeName(skin);
-        ItemStack stack = new ItemStack(material);
+        // 剑底座：所有皮肤统一 IRON_SWORD，外观由 item_model 承载；
+        // 铲/锄/盾/矛只影响模型，不影响剑的属性语义。
+        ItemStack stack;
+        try {
+            stack = ItemBuilder.of(Material.IRON_SWORD).itemModel(appearance).build();
+        } catch (Throwable ignored) {
+            stack = new ItemStack(Material.IRON_SWORD);
+        }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return new ItemStack(Material.IRON_SWORD);
@@ -411,16 +432,7 @@ public final class ItemFactory {
             player.getInventory().setItem(slot, slotPlaceholder(slot));
         }
         player.getInventory().setItem(1, createWeapon(pistol, pistol.magazine(), false));
-        String skin = "default";
-        try {
-            McGOPlayerData data = new PlayerExt(player).getData(McGOPlayerData.class);
-            if (data != null && data.equippedKnife != null && !data.equippedKnife.isBlank()) {
-                skin = data.equippedKnife;
-            }
-        } catch (RuntimeException ignored) {
-            // 档案未就绪时退回默认铁剑。
-        }
-        player.getInventory().setItem(2, createKnife(skin));
+        player.getInventory().setItem(2, createKnife(player));
         giveUtilityItems(player);
     }
 
